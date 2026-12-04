@@ -1,0 +1,17 @@
+isoloom-boxes
+Copyright 2026 The Isoloom authors
+
+This product is licensed under the Apache License, Version 2.0 (LICENSE).
+
+It includes third-party files, each under its own terms:
+
+- packer/files/vagrant.pub: Vagrant's insecure public keys, from
+  https://github.com/hashicorp/vagrant/tree/main/keys (MIT License, HashiCorp, Inc.).
+- keys/debian-cd.asc, keys/ubuntu-cdimage.asc, keys/alpine-ncopa.asc, keys/kali-archive.asc:
+  the public OpenPGP keys Debian, Ubuntu, Alpine Linux and Kali Linux sign their release media
+  with, as their projects publish them (fingerprints in manifest.json).
+- .githooks/lib.sh, commit-msg, pre-commit, pre-push: from https://github.com/isoloom/isoloom
+  (Apache License 2.0).
+
+The boxes this repository builds are not part of it: each is an operating system under its own
+licence and trademark policy. See docs/licensing.md.

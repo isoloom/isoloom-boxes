@@ -1,0 +1,7 @@
+# Builds, their logs and the ISO cache: never committed.
+/output/
+/.cache/
+packer_cache/
+*.box
+__pycache__/
+.prlctl_version

@@ -1,0 +1,64 @@
+#!/bin/sh
+# Alpine's install, run from the virt ISO's live system (the boot command fetches it from
+# Packer's HTTP server and runs it as root): setup-alpine in sys mode on the first disk, then the
+# vagrant user (password vagrant, Vagrant's keys, passwordless sudo and doas) and sshd, then a
+# reboot into the installed system.
+set -eu
+
+disk=""
+for d in vda sda nvme0n1 xvda; do
+  if [ -b "/dev/$d" ]; then disk="/dev/$d"; break; fi
+done
+[ -n "$disk" ] || { echo "no disk found" >&2; exit 1; }
+
+cat > /tmp/answers <<EOF
+KEYMAPOPTS="us us"
+HOSTNAMEOPTS="-n vagrant"
+INTERFACESOPTS="auto lo
+iface lo inet loopback
+
+auto eth0
+iface eth0 inet dhcp
+"
+DNSOPTS=""
+TIMEZONEOPTS="-z UTC"
+PROXYOPTS="none"
+APKREPOSOPTS="-1 -c"
+USEROPTS="none"
+SSHDOPTS="-c openssh"
+NTPOPTS="-c chrony"
+DISKOPTS="-m sys $disk"
+EOF
+
+export ERASE_DISKS="$disk"
+setup-alpine -e -f /tmp/answers
+
+# The installed root: the largest ext4 partition setup-disk made.
+root=""
+for p in $(blkid | grep 'TYPE="ext4"' | cut -d: -f1); do root="$p"; done
+mount "$root" /mnt
+for f in dev proc sys; do mount --bind "/$f" "/mnt/$f"; done
+cp /etc/resolv.conf /mnt/etc/resolv.conf
+
+chroot /mnt /bin/sh -eu <<'EOF'
+apk add --no-cache sudo doas bash curl rsync
+adduser -D -s /bin/sh vagrant
+echo 'vagrant:vagrant' | chpasswd
+addgroup vagrant wheel
+echo 'vagrant ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/vagrant
+chmod 0440 /etc/sudoers.d/vagrant
+mkdir -p /etc/doas.d
+echo 'permit nopass :wheel' > /etc/doas.d/vagrant.conf
+install -d -m 0700 -o vagrant -g vagrant /home/vagrant/.ssh
+cat > /home/vagrant/.ssh/authorized_keys <<'KEYS'
+${keys}
+KEYS
+chown vagrant:vagrant /home/vagrant/.ssh/authorized_keys
+chmod 0600 /home/vagrant/.ssh/authorized_keys
+sed -i 's/^#\?UseDNS.*/UseDNS no/; s/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+rc-update add sshd default
+EOF
+
+for f in sys proc dev; do umount "/mnt/$f"; done
+umount /mnt
+reboot

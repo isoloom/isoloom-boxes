@@ -1,0 +1,211 @@
+# Build boxes and publish them to the R2 registry.
+#
+# plan     the builds (manifest.json, narrowed by the inputs and the runners this repository has)
+#          and the release's version (<YYYYMM>.<day>.<n>, read from what is published)
+# media    each chosen box's media checked against upstream's signatures
+# build    one job per box, provider and architecture: Packer builds the box file, which is
+#          uploaded to R2 and checked at its public URL; the job hands on a small fragment
+# release  every fragment whose file is served merged into its box's metadata.json, then
+#          index.json; old versions are never dropped
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY   an R2 API token with Object Read & Write on the bucket
+#   R2_ENDPOINT                              https://<account id>.r2.cloudflarestorage.com
+# Variables:
+#   R2_BUCKET                                the bucket's name
+#   BOXES_BASE_URL                           the bucket's public custom domain, https://boxes.example.com
+#   BOX_RUNNERS                              runners to build on, comma-separated (default linux-kvm,
+#                                            the GitHub-hosted one); add mac-arm64, linux-vmware,
+#                                            windows-hyperv once such self-hosted runners exist
+name: release
+
+on:
+  schedule:
+    - cron: "17 3 1 * *" # monthly: the 1st, 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      boxes:
+        description: "Boxes (comma-separated, empty: all)"
+        default: ""
+      providers:
+        description: "Providers (libvirt, virtualbox, vmware_desktop, hyperv, utm, parallels; empty: all)"
+        default: ""
+      arches:
+        description: "Architectures (amd64, arm64; empty: both)"
+        default: ""
+      runners:
+        description: "Runners (empty: the BOX_RUNNERS variable, else linux-kvm)"
+        default: ""
+      publish:
+        description: "Publish to R2 (off: build only, the boxes kept as workflow artifacts for a day)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  BASE_URL: ${{ vars.BOXES_BASE_URL }}
+  PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      version: ${{ steps.plan.outputs.version }}
+      boxes: ${{ steps.plan.outputs.boxes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          BOXES: ${{ inputs.boxes }}
+          PROVIDERS: ${{ inputs.providers }}
+          ARCHES: ${{ inputs.arches }}
+          RUNNERS: ${{ inputs.runners || vars.BOX_RUNNERS || 'linux-kvm' }}
+        run: |
+          if [ "$PUBLISH" = true ] && [ -z "$BASE_URL" ]; then
+            echo "::error::set the BOXES_BASE_URL variable (the bucket's public domain) to publish"; exit 1
+          fi
+          set -- --boxes "$BOXES" --providers "$PROVIDERS" --arches "$ARCHES" --runners "$RUNNERS"
+          python3 tools/plan.py list "$@"
+          matrix=$(python3 tools/plan.py matrix "$@")
+          if [ "$(echo "$matrix" | jq '.include | length')" = 0 ]; then
+            echo "::error::nothing to build for these inputs"; exit 1
+          fi
+          # Boxes whose media's terms forbid redistribution (docs/licensing.md) are never built
+          # here: a public repository's artifacts and a public bucket both hand them out.
+          private=$(echo "$matrix" | jq -r '[.include[] | select(.public | not) | .box] | unique | join(" ")')
+          if [ -n "$private" ]; then
+            echo "::error::$private may not be redistributed: build it locally (tools/build.py) and publish it only to a private store"; exit 1
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "boxes=$(echo "$matrix" | jq -r '[.include[].box] | unique | join(" ")')" >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE_URL" ]; then
+            echo "version=$(python3 tools/plan.py version --base-url "$BASE_URL" "$@")" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(date -u +%Y%m).$(date -u +%-d).0" >> "$GITHUB_OUTPUT"
+          fi
+
+  media:
+    needs: plan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gpgv gpg
+      - name: Upstream signatures
+        env:
+          ISO_CACHE: ${{ runner.temp }}/iso
+        run: python3 tools/media.py verify ${{ needs.plan.outputs.boxes }}
+
+  build:
+    needs: [plan, media]
+    name: ${{ matrix.box }} ${{ matrix.provider }}/${{ matrix.arch }}
+    runs-on: ${{ matrix.runs_on }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      OUTPUT: ${{ github.workspace }}/output
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Room on the hosted runner
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force >/dev/null || true
+          df -h "$GITHUB_WORKSPACE"
+
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: "1.16.3"
+
+      - name: QEMU and KVM
+        if: runner.environment == 'github-hosted' && matrix.provider == 'libvirt'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-system-arm qemu-utils qemu-efi-aarch64 xorriso
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: VirtualBox
+        if: runner.environment == 'github-hosted' && matrix.provider == 'virtualbox'
+        run: |
+          # VirtualBox can't run while KVM holds the CPU's virtualization.
+          sudo modprobe -r kvm_amd kvm_intel kvm || true
+          wget -qO- https://www.virtualbox.org/download/oracle_vbox_2016.asc | sudo gpg --dearmor -o /usr/share/keyrings/oracle-virtualbox.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/oracle-virtualbox.gpg] https://download.virtualbox.org/virtualbox/debian $(lsb_release -cs) contrib" | sudo tee /etc/apt/sources.list.d/virtualbox.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq virtualbox-7.1 xorriso
+          VBoxManage --version
+
+      - name: Build
+        env:
+          PACKER_CACHE_DIR: ${{ runner.temp }}/packer_cache
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+        run: python3 tools/build.py "${{ matrix.box }}" --provider "${{ matrix.provider }}" --arch "${{ matrix.arch }}" --output "$OUTPUT"
+
+      - name: Upload to R2
+        if: env.PUBLISH == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          python3 tools/publish.py upload "${{ matrix.box }}" "$OUTPUT/${{ matrix.box }}/${{ matrix.provider }}-${{ matrix.arch }}.box" \
+            --version "$VERSION" --provider "${{ matrix.provider }}" --arch "${{ matrix.arch }}" \
+            --store "s3://${{ vars.R2_BUCKET }}" --base-url "$BASE_URL" \
+            --out "$OUTPUT/fragment.json"
+
+      - uses: actions/upload-artifact@v4
+        if: env.PUBLISH == 'true'
+        with:
+          name: fragment-${{ matrix.box }}-${{ matrix.provider }}-${{ matrix.arch }}
+          path: output/fragment.json
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: env.PUBLISH != 'true'
+        with:
+          name: box-${{ matrix.box }}-${{ matrix.provider }}-${{ matrix.arch }}
+          path: output/${{ matrix.box }}/${{ matrix.provider }}-${{ matrix.arch }}.box
+          retention-days: 1
+          compression-level: 0
+
+      - name: Clean up
+        if: always() && runner.environment != 'github-hosted'
+        run: rm -rf "$OUTPUT"
+
+  release:
+    needs: [plan, build]
+    # The builds that succeeded are released even when others failed.
+    if: always() && needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.publish)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fragment-*
+          path: fragments
+      - name: Merge into metadata.json and index.json
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          shopt -s nullglob
+          frags=(fragments/*/fragment.json)
+          if [ ${#frags[@]} = 0 ]; then echo "::error::no build succeeded"; exit 1; fi
+          python3 tools/publish.py release "${frags[@]}" --store "s3://${{ vars.R2_BUCKET }}" --base-url "$BASE_URL"
+      - name: Every published build is served
+        run: python3 tools/publish.py verify --base-url "$BASE_URL" ${{ needs.plan.outputs.boxes }}

@@ -1,0 +1,36 @@
+#cloud-config
+# Ubuntu Server's autoinstall: a minimal server with SSH and the vagrant user (password vagrant).
+# Served by Packer's HTTP server as the NoCloud data source.
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: UTC
+  source:
+    id: ubuntu-server-minimal
+  storage:
+    layout:
+      name: direct
+  identity:
+    hostname: vagrant
+    username: vagrant
+    # "vagrant" (openssl passwd -6)
+    password: "$6$isoloomboxes$741TWrGf/YyxVz85vgPhTqlMpi.ugSkAxeODXdRlKThn8nwkGSGJC4D5WmrIP9w3XxRZ5ZEhKQvgd0UQiXkj//"
+  ssh:
+    install-server: true
+    allow-pw: true
+    authorized-keys:
+%{ for k in keys ~}
+      - "${k}"
+%{ endfor ~}
+  packages:
+    - sudo
+    - curl
+    - rsync
+    - ca-certificates
+  updates: security
+  late-commands:
+    - echo 'vagrant ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/vagrant
+    - chmod 0440 /target/etc/sudoers.d/vagrant
+  shutdown: reboot

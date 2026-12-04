@@ -1,0 +1,396 @@
+{
+  "org": "isoloom",
+  "keys": {
+    "debian-cd": {
+      "file": "keys/debian-cd.asc",
+      "fingerprint": "DF9B9C49EAA9298432589D76DA87E80D6294BE9B",
+      "source": "https://www.debian.org/CD/verify"
+    },
+    "ubuntu-cdimage": {
+      "file": "keys/ubuntu-cdimage.asc",
+      "fingerprint": "843938DF228D22F7B3742BC0D94AA3F0EFE21092",
+      "source": "https://ubuntu.com/tutorials/how-to-verify-ubuntu"
+    },
+    "alpine-ncopa": {
+      "file": "keys/alpine-ncopa.asc",
+      "fingerprint": "0482D84022F52DF1C4E7CD43293ACD0907D9495A",
+      "source": "https://alpinelinux.org/downloads/"
+    },
+    "kali-archive": {
+      "file": "keys/kali-archive.asc",
+      "fingerprint": "827C8569F2518CC677FECA1AED65462EC8D5E4C5",
+      "source": "https://www.kali.org/docs/introduction/download-official-kali-linux-images/"
+    }
+  },
+  "runners": {
+    "linux-kvm": {
+      "runs_on": "ubuntu-24.04",
+      "hosted": true,
+      "about": "GitHub-hosted Linux runner: KVM for QEMU, VirtualBox once KVM is unloaded"
+    },
+    "mac-arm64": {
+      "runs_on": [
+        "self-hosted",
+        "macOS",
+        "ARM64",
+        "isoloom-boxes"
+      ],
+      "hosted": false,
+      "about": "An Apple Silicon Mac logged in to a desktop session (UTM drives VMs through Apple events), with QEMU, UTM, VMware Fusion and Parallels Desktop as needed"
+    },
+    "linux-vmware": {
+      "runs_on": [
+        "self-hosted",
+        "Linux",
+        "X64",
+        "vmware",
+        "isoloom-boxes"
+      ],
+      "hosted": false,
+      "about": "An x86-64 Linux host with VMware Workstation"
+    },
+    "windows-hyperv": {
+      "runs_on": [
+        "self-hosted",
+        "Windows",
+        "X64",
+        "hyperv",
+        "isoloom-boxes"
+      ],
+      "hosted": false,
+      "about": "An x86-64 Windows host with Hyper-V, the runner's account in Hyper-V Administrators"
+    }
+  },
+  "builds": {
+    "libvirt/amd64": "linux-kvm",
+    "virtualbox/amd64": "linux-kvm",
+    "vmware_desktop/amd64": "linux-vmware",
+    "hyperv/amd64": "windows-hyperv",
+    "libvirt/arm64": "mac-arm64",
+    "vmware_desktop/arm64": "mac-arm64",
+    "utm/arm64": "mac-arm64",
+    "parallels/arm64": "mac-arm64"
+  },
+  "boxes": {
+    "debian-12": {
+      "description": "Debian 12 (bookworm), a minimal install from the official netinst ISO, with the vagrant user and the provider's guest tools.",
+      "family": "debian",
+      "release": "12.15.0",
+      "upstream": {
+        "kind": "debian",
+        "major": "12"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://cdimage.debian.org/cdimage/archive/12.15.0/amd64/iso-cd/debian-12.15.0-amd64-netinst.iso"
+          ],
+          "checksum": "sha512:23257fab924026eea247fe5318ca904c0ac51c19d3f3d5123b6ca31d0ac65eaf5f9a87b206873a16d04239dc1a78a3608acaccc529ab4a0f55e856379ba161e7",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.debian.org/cdimage/archive/12.15.0/amd64/iso-cd/SHA512SUMS",
+            "signature": "https://cdimage.debian.org/cdimage/archive/12.15.0/amd64/iso-cd/SHA512SUMS.sign",
+            "key": "debian-cd"
+          }
+        },
+        "arm64": {
+          "urls": [
+            "https://cdimage.debian.org/cdimage/archive/12.15.0/arm64/iso-cd/debian-12.15.0-arm64-netinst.iso"
+          ],
+          "checksum": "sha512:324850e5b7f55ed60005cb1373667eac712bcc87461218c1eccdce7f71e26169e3357108d7437134bb51d45c0f79541e32329c72018a9498c873c8c2c2743711",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.debian.org/cdimage/archive/12.15.0/arm64/iso-cd/SHA512SUMS",
+            "signature": "https://cdimage.debian.org/cdimage/archive/12.15.0/arm64/iso-cd/SHA512SUMS.sign",
+            "key": "debian-cd"
+          }
+        }
+      },
+      "isoloom_os": "debian@12",
+      "public": true,
+      "licensing": "Debian is free software (DFSG); the box holds only packages from Debian's main, contrib and non-free-firmware archives, redistributable under their own licences. Debian's trademark policy allows naming it."
+    },
+    "debian-13": {
+      "description": "Debian 13 (trixie), a minimal install from the official netinst ISO, with the vagrant user and the provider's guest tools.",
+      "family": "debian",
+      "release": "13.8.0",
+      "upstream": {
+        "kind": "debian",
+        "major": "13"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://cdimage.debian.org/cdimage/release/13.8.0/amd64/iso-cd/debian-13.8.0-amd64-netinst.iso",
+            "https://cdimage.debian.org/cdimage/archive/13.8.0/amd64/iso-cd/debian-13.8.0-amd64-netinst.iso"
+          ],
+          "checksum": "sha512:825d85a068532854f81c2d99a1890d8dfa969beeafd2ace976d86fb22ca5a3b0e4012f8b681682e668db3b883bd5f4e3dcdbdb2685f945a27aef0230558eaadb",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.debian.org/cdimage/release/13.8.0/amd64/iso-cd/SHA512SUMS",
+            "signature": "https://cdimage.debian.org/cdimage/release/13.8.0/amd64/iso-cd/SHA512SUMS.sign",
+            "key": "debian-cd"
+          }
+        },
+        "arm64": {
+          "urls": [
+            "https://cdimage.debian.org/cdimage/release/13.8.0/arm64/iso-cd/debian-13.8.0-arm64-netinst.iso",
+            "https://cdimage.debian.org/cdimage/archive/13.8.0/arm64/iso-cd/debian-13.8.0-arm64-netinst.iso"
+          ],
+          "checksum": "sha512:ae2dde2547b19238bab6f44e348c6e19880d9b4919a51839c488e63951170d3f50aaa6301e3e2c175664a9847c01d1a0f6374599449e6cbd712c755934b2766b",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.debian.org/cdimage/release/13.8.0/arm64/iso-cd/SHA512SUMS",
+            "signature": "https://cdimage.debian.org/cdimage/release/13.8.0/arm64/iso-cd/SHA512SUMS.sign",
+            "key": "debian-cd"
+          }
+        }
+      },
+      "isoloom_os": "debian@13",
+      "public": true,
+      "licensing": "Debian is free software (DFSG); the box holds only packages from Debian's main, contrib and non-free-firmware archives, redistributable under their own licences. Debian's trademark policy allows naming it."
+    },
+    "ubuntu-24.04": {
+      "description": "Ubuntu Server 24.04 LTS, a minimal install from the official live-server ISO, with the vagrant user and the provider's guest tools.",
+      "family": "ubuntu",
+      "release": "24.04.5",
+      "upstream": {
+        "kind": "ubuntu",
+        "series": "24.04"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-live-server-amd64.iso",
+            "https://old-releases.ubuntu.com/releases/24.04.5/ubuntu-24.04.5-live-server-amd64.iso"
+          ],
+          "checksum": "sha256:97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://releases.ubuntu.com/24.04.5/SHA256SUMS",
+            "signature": "https://releases.ubuntu.com/24.04.5/SHA256SUMS.gpg",
+            "key": "ubuntu-cdimage"
+          }
+        },
+        "arm64": {
+          "urls": [
+            "https://cdimage.ubuntu.com/ubuntu/releases/24.04.5/release/ubuntu-24.04.5-live-server-arm64.iso"
+          ],
+          "checksum": "sha256:f12484464c7d4d73e2167e0a7dbda1e669f8fae9bcf778dc0944937034b320cb",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.ubuntu.com/ubuntu/releases/24.04.5/release/SHA256SUMS",
+            "signature": "https://cdimage.ubuntu.com/ubuntu/releases/24.04.5/release/SHA256SUMS.gpg",
+            "key": "ubuntu-cdimage"
+          }
+        }
+      },
+      "isoloom_os": "ubuntu@24.04",
+      "public": false,
+      "licensing": "Canonical's IP rights policy: a modified Ubuntu (this box adds the vagrant user and guest tools) may be redistributed, virtual machine images included, under the Ubuntu name only with Canonical's approval. Kept out of the public registry until Canonical approves or the box is renamed and rebranded."
+    },
+    "alpine-3.24": {
+      "description": "Alpine Linux 3.24, a sys-mode install from the official virt ISO, with the vagrant user (sudo and doas) and the provider's guest tools where Alpine packages them.",
+      "family": "alpine",
+      "release": "3.24.4",
+      "upstream": {
+        "kind": "alpine",
+        "branch": "v3.24"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/alpine-virt-3.24.4-x86_64.iso"
+          ],
+          "checksum": "sha256:157d353f8e54252cad2d9812a0d56bb7fa2231fc154a110e1d180d7480ef8b4f",
+          "verify": {
+            "method": "signed-iso",
+            "signature": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/alpine-virt-3.24.4-x86_64.iso.asc",
+            "key": "alpine-ncopa"
+          }
+        },
+        "arm64": {
+          "urls": [
+            "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-virt-3.24.4-aarch64.iso"
+          ],
+          "checksum": "sha256:cf88d8ba67389d20d9ed307366b52e487c15d7d3ee3233b62b95f709daa1d430",
+          "verify": {
+            "method": "signed-iso",
+            "signature": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-virt-3.24.4-aarch64.iso.asc",
+            "key": "alpine-ncopa"
+          }
+        }
+      },
+      "isoloom_os": "alpine@3.24",
+      "public": true,
+      "licensing": "Alpine Linux is free software; the box holds only packages from Alpine's main and community repositories."
+    },
+    "alpine-3.25": {
+      "description": "Alpine Linux 3.25, a sys-mode install from the official virt ISO, with the vagrant user (sudo and doas) and the provider's guest tools where Alpine packages them.",
+      "family": "alpine",
+      "release": "3.25.0",
+      "upstream": {
+        "kind": "alpine",
+        "branch": "v3.25"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-virt-3.25.0-x86_64.iso"
+          ],
+          "checksum": "sha256:185c413aa9120a3a44caa6a63f8591fd4780f20a551fd3f9a7c96851f3c83360",
+          "verify": {
+            "method": "signed-iso",
+            "signature": "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-virt-3.25.0-x86_64.iso.asc",
+            "key": "alpine-ncopa"
+          }
+        },
+        "arm64": {
+          "urls": [
+            "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-virt-3.25.0-aarch64.iso"
+          ],
+          "checksum": "sha256:5a5c3af8b52faecae4bfae32ba103a96ab15ccbfc3ba36c079cc7b245fa2627a",
+          "verify": {
+            "method": "signed-iso",
+            "signature": "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-virt-3.25.0-aarch64.iso.asc",
+            "key": "alpine-ncopa"
+          }
+        }
+      },
+      "public": true,
+      "licensing": "Alpine Linux is free software; the box holds only packages from Alpine's main and community repositories."
+    },
+    "kali": {
+      "description": "Kali Linux (rolling), installed from the official netinst ISO with the kali-linux-headless tool set (no desktop), the vagrant user and the provider's guest tools.",
+      "family": "kali",
+      "release": "2026.3",
+      "upstream": {
+        "kind": "kali"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://cdimage.kali.org/kali-2026.3/kali-linux-2026.3-installer-netinst-amd64.iso",
+            "https://old.kali.org/kali-images/kali-2026.3/kali-linux-2026.3-installer-netinst-amd64.iso"
+          ],
+          "checksum": "sha256:0dd3e70f2e0b092286b29355450bc79a034a13fb1d5b4bf83c297149115258cd",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.kali.org/kali-2026.3/SHA256SUMS",
+            "signature": "https://cdimage.kali.org/kali-2026.3/SHA256SUMS.gpg",
+            "key": "kali-archive"
+          }
+        },
+        "arm64": {
+          "urls": [
+            "https://cdimage.kali.org/kali-2026.3/kali-linux-2026.3-installer-netinst-arm64.iso",
+            "https://old.kali.org/kali-images/kali-2026.3/kali-linux-2026.3-installer-netinst-arm64.iso"
+          ],
+          "checksum": "sha256:a986c7fe0f8e887a77e7ea9f868da88eae04e7ac780ae75e6b702f243b63bf8d",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.kali.org/kali-2026.3/SHA256SUMS",
+            "signature": "https://cdimage.kali.org/kali-2026.3/SHA256SUMS.gpg",
+            "key": "kali-archive"
+          }
+        }
+      },
+      "isoloom_os": "kali",
+      "public": true,
+      "licensing": "Kali Linux is free software built on Debian; Kali publishes its own Vagrant box. The box is unofficial and says so: OffSec's trademark guidelines apply to the name."
+    },
+    "windows-server-2019": {
+      "description": "Windows Server 2019 Standard Evaluation (Desktop Experience), from Microsoft's evaluation ISO: WinRM over HTTP for the vagrant user, the provider's guest tools. The evaluation runs 180 days from the box's first boot.",
+      "family": "windows",
+      "release": "17763.3650",
+      "windows": {
+        "image_index": 2,
+        "guest": "server-2019"
+      },
+      "providers": [
+        "libvirt",
+        "virtualbox",
+        "vmware_desktop",
+        "hyperv"
+      ],
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66749/17763.3650.221105-1748.rs5_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"
+          ],
+          "size": 5652088832,
+          "checksum": "sha256:6dae072e7f78f4ccab74a45341de0d6e2d45c39be25f1f5920a2ab4f51d7bcbb",
+          "verify": {
+            "method": "pinned",
+            "why": "Microsoft publishes no checksum or signature for its evaluation ISOs: tools/media.py pin --hash downloads it once and pins its SHA-256, which every build then checks"
+          }
+        }
+      },
+      "isoloom_os": "windows-server@2019",
+      "public": false,
+      "licensing": "Microsoft's evaluation licence lets you install and test the software; it doesn't let you publish it for others to download. Built for private use only (a store that isn't public), never published to the public registry."
+    },
+    "windows-server-2022": {
+      "description": "Windows Server 2022 Standard Evaluation (Desktop Experience), from Microsoft's evaluation ISO: WinRM over HTTP for the vagrant user, the provider's guest tools. The evaluation runs 180 days from the box's first boot.",
+      "family": "windows",
+      "release": "20348.169",
+      "windows": {
+        "image_index": 2,
+        "guest": "server-2022"
+      },
+      "providers": [
+        "libvirt",
+        "virtualbox",
+        "vmware_desktop",
+        "hyperv"
+      ],
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://software-static.download.prss.microsoft.com/sg/download/888969d5-f34g-4e03-ac9d-1f9786c66749/SERVER_EVAL_x64FRE_en-us.iso"
+          ],
+          "size": 5044094976,
+          "checksum": "sha256:3e4fa6d8507b554856fc9ca6079cc402df11a8b79344871669f0251535255325",
+          "verify": {
+            "method": "pinned",
+            "why": "Microsoft publishes no checksum or signature for its evaluation ISOs: tools/media.py pin --hash downloads it once and pins its SHA-256, which every build then checks"
+          }
+        }
+      },
+      "isoloom_os": "windows-server@2022",
+      "public": false,
+      "licensing": "Microsoft's evaluation licence lets you install and test the software; it doesn't let you publish it for others to download. Built for private use only (a store that isn't public), never published to the public registry."
+    },
+    "windows-11": {
+      "description": "Windows 11 Enterprise Evaluation (25H2), from Microsoft's evaluation ISO: WinRM over HTTP for the vagrant user, the provider's guest tools. The evaluation runs 90 days from the box's first boot.",
+      "family": "windows",
+      "release": "26200.6584",
+      "windows": {
+        "image_index": 1,
+        "guest": "11"
+      },
+      "providers": [
+        "libvirt",
+        "virtualbox",
+        "vmware_desktop",
+        "hyperv"
+      ],
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso"
+          ],
+          "size": 7092807680,
+          "checksum": "sha256:a61adeab895ef5a4db436e0a7011c92a2ff17bb0357f58b13bbc4062e535e7b9",
+          "verify": {
+            "method": "pinned",
+            "why": "Microsoft publishes no checksum or signature for its evaluation ISOs: tools/media.py pin --hash downloads it once and pins its SHA-256, which every build then checks"
+          }
+        }
+      },
+      "isoloom_os": "windows@11",
+      "public": false,
+      "licensing": "Microsoft's evaluation licence lets you install and test the software; it doesn't let you publish it for others to download. Built for private use only (a store that isn't public), never published to the public registry."
+    }
+  }
+}

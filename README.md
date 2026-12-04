@@ -1,0 +1,191 @@
+# isoloom-boxes
+
+Vagrant boxes built from official, signature-checked operating system media, and published as a
+static Vagrant box registry on Cloudflare R2 (or any folder). No box comes from another box
+maker: each is installed from its distribution's own ISO, checked against the distribution's
+signed checksums, by the Packer templates in this repository.
+
+| Box | Built from | Architectures | Public |
+| --- | --- | --- | --- |
+| `isoloom/debian-12` | Debian 12 netinst ISO | amd64, arm64 | yes |
+| `isoloom/debian-13` | Debian 13 netinst ISO | amd64, arm64 | yes |
+| `isoloom/alpine-3.24`, `isoloom/alpine-3.25` | Alpine virt ISO | amd64, arm64 | yes |
+| `isoloom/kali` | Kali netinst ISO, `kali-linux-headless` | amd64, arm64 | yes |
+| `isoloom/ubuntu-24.04` | Ubuntu Server live ISO | amd64, arm64 | no: Canonical's terms |
+| `isoloom/windows-server-2019`, `-2022`, `windows-11` | Microsoft's evaluation ISOs | amd64 | no: evaluation licence |
+
+"Public: no" boxes can be built for yourself but are never published by this repository's
+workflow: [docs/licensing.md](docs/licensing.md) says why, box by box.
+
+Each box is built for every hypervisor that can run it, one box name carrying them all:
+
+| Vagrant provider | Packer builder | amd64 | arm64 |
+| --- | --- | --- | --- |
+| `libvirt` (also read by `vagrant-qemu`) | QEMU | yes | yes |
+| `virtualbox` | VirtualBox | yes | no |
+| `vmware_desktop` | VMware Workstation / Fusion | yes | yes (Linux) |
+| `hyperv` | Hyper-V | yes | no |
+| `utm` | UTM (Apple Silicon) | no | yes (Linux) |
+| `parallels` | Parallels Desktop | no | yes (Linux) |
+
+Every Linux box has the `vagrant` user (password `vagrant`, Vagrant's insecure keys, which Vagrant
+replaces at the first `vagrant up`, passwordless sudo) and the hypervisor's guest tools. Every
+Windows box answers WinRM over HTTP as `vagrant`/`vagrant`.
+
+## Use a box
+
+Point Vagrant at the box's `metadata.json` in the registry. Vagrant then picks the newest version
+with a build for your provider and your computer's architecture, and checks its SHA-256:
+
+```ruby
+Vagrant.configure("2") do |config|
+  config.vm.box     = "isoloom/debian-13"
+  config.vm.box_url = "https://<registry>/isoloom/debian-13/metadata.json"
+end
+```
+
+Pin a version with `config.vm.box_version = "202612.4.0"`. `vagrant box outdated` and
+`vagrant box update` work as with any box server. `https://<registry>/index.json` lists every box,
+its versions and builds.
+
+Or add it by hand:
+
+```sh
+vagrant box add isoloom/debian-13 https://<registry>/isoloom/debian-13/metadata.json
+```
+
+### With Isoloom
+
+The registry publishes an Isoloom image table, `https://<registry>/isoloom/images.yml`, mapping each
+OS Isoloom knows (`debian@13`, `kali`, `alpine@3.24`, ...) to its box here:
+
+```sh
+curl -fsSLo images.yml https://<registry>/isoloom/images.yml
+isoloom generate --target vagrant --images images.yml
+```
+
+or put its `os:` under `images:` in `~/.isoloom/defaults.yml` to use it for every project. On UTM,
+Isoloom keeps its own UTM boxes: its image table has no UTM entry yet.
+
+## Versions
+
+A release's version is `<YYYYMM>.<day>.<n>`: `202612.4.0` is the first release built on
+4 December 2026, `202612.4.1` a second one that day. Vagrant compares versions numerically, so a
+later release is always newer. The scheduled release runs on the 1st of each month, so each box
+picks up its distribution's updates (and its newest point release, once pinned) monthly.
+
+A release only adds: a published version's files never change (`publish.py` refuses to overwrite
+one), and old versions stay listed until someone retires them:
+
+```sh
+tools/publish.py retire debian-13 202612.4.0 --store s3://<bucket> --base-url https://<registry> [--delete-files]
+```
+
+Each version's description names the upstream release it was built from (`13.8.0`).
+
+## How a box is made
+
+```
+manifest.json         every box: its ISO's URLs, checksum, and how the checksum is verified
+keys/                 the distributions' signing keys (fingerprints pinned in the manifest)
+packer/               one Packer configuration for every box and hypervisor
+  sources.pkr.hcl       a source per hypervisor
+  build.pkr.hcl         the linux and windows builds: provisioners, then the box
+  http/                 installer answers: Debian/Kali preseed, Ubuntu autoinstall, Alpine
+  windows/              Windows Setup's answers and first-logon script
+  scripts/              provisioning: the vagrant user, guest tools, clean-up
+  vagrantfiles/         the Vagrantfile inside each box
+tools/media.py        verify and pin the media
+tools/build.py        build one box file with Packer
+tools/publish.py      upload, release (metadata.json, index.json), retire, verify
+tools/plan.py         the build matrix and the release's version
+```
+
+1. **Media.** `tools/media.py verify` downloads each distribution's checksum file and its
+   signature (Debian's `SHA512SUMS.sign`, Ubuntu's and Kali's `SHA256SUMS.gpg`; Alpine signs the
+   ISO itself), checks the signature with `gpgv` against the key in `keys/` whose fingerprint the
+   manifest pins, and checks the manifest's checksum is the signed one. Microsoft signs nothing
+   for its evaluation ISOs: their SHA-256 was pinned once by downloading them. Packer then refuses
+   any ISO whose checksum isn't the manifest's.
+2. **Build.** `tools/build.py <box> --provider <p> --arch <a>` runs Packer for one box file:
+   `output/<box>/<provider>-<arch>.box`.
+3. **Publish.** `tools/publish.py upload` puts the file at
+   `<org>/<box>/<version>/<provider>-<arch>.box`, checks it is served at its public URL with the
+   right size, and writes a small fragment. `tools/publish.py release` merges the fragments into
+   `<org>/<box>/metadata.json` (the same shape as HCP Vagrant's API) and rewrites `index.json`
+   and `isoloom/images.yml`. Metadata only ever names files already served.
+
+### Build one yourself
+
+Install [Packer](https://developer.hashicorp.com/packer/install), GnuPG (for `media.py`), and
+the hypervisor. Then:
+
+```sh
+python3 tools/media.py verify debian-13
+python3 tools/build.py debian-13 --provider libvirt --arch arm64
+```
+
+QEMU builds use KVM on Linux and Apple's hypervisor on a Mac; arm64 needs QEMU's UEFI firmware
+(found where Homebrew and Debian put it, or set `EFI_FIRMWARE_CODE`/`EFI_FIRMWARE_VARS`).
+UTM builds need a logged-in desktop session that lets the terminal control UTM (System Settings,
+Privacy & Security, Automation). Hyper-V builds need `oscdimg` (Windows ADK) or `xorriso` for the
+answers' CD.
+
+To keep boxes in a folder instead of a bucket (a NAS share, say), publish to it:
+
+```sh
+python3 tools/publish.py upload debian-13 output/debian-13/libvirt-arm64.box --version 202612.4.0 \
+  --provider libvirt --arch arm64 --store /path/to/registry --base-url file:///path/to/registry --out frag.json
+python3 tools/publish.py release frag.json --store /path/to/registry --base-url file:///path/to/registry
+```
+
+A box marked `public: false` needs `--private-store` there, to say nobody else downloads from it.
+
+## Add a box
+
+1. Add it to `manifest.json`: `family` (how it installs: `debian`, `kali`, `ubuntu`, `alpine` or
+   `windows`), `description`, `public` and `licensing` (read [docs/licensing.md](docs/licensing.md)
+   first), `isoloom_os` when Isoloom knows the OS, `upstream` (where `media.py pin` finds newer
+   releases), and `media` per architecture with `verify` naming the signed checksum file, its
+   signature and the key. A new signing key goes in `keys/` with its fingerprint in `keys`.
+2. `python3 tools/media.py pin <box>` fills in the release and the checksums from the signed
+   files; `python3 tools/media.py verify <box>` checks them.
+3. A new installer family needs its answers in `packer/http/`, its boot command in
+   `packer/locals.pkr.hcl`, and its packages in `packer/scripts/linux/`.
+4. `./check.sh`, then build it on each hypervisor you can.
+
+Moving a box to its distribution's newest point release is `python3 tools/media.py pin <box>`
+(Windows: `pin <box> --hash`), reviewed and merged like any change.
+
+## Releasing from GitHub Actions
+
+`.github/workflows/release.yml` builds and publishes, on the 1st of each month or by hand
+(Actions, release, Run workflow: choose boxes, providers, architectures, runners). Builds that
+fail leave the others to be released; the registry only lists files it serves.
+
+Set up once (Cloudflare dashboard, then the repository's settings):
+
+1. An R2 bucket, with a **custom domain** for public access (Settings, Public access). That domain
+   is the registry's base URL.
+2. An R2 API token with **Object Read & Write** on that bucket only.
+3. Repository secrets: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`
+   (`https://<account id>.r2.cloudflarestorage.com`). Variables: `R2_BUCKET`,
+   `BOXES_BASE_URL` (`https://<custom domain>`).
+4. Optional runners for what a GitHub-hosted runner can't build, registered with the labels
+   `manifest.json` gives them (`runners`), and named in the `BOX_RUNNERS` variable
+   (`linux-kvm,mac-arm64`):
+   - `mac-arm64`: an Apple Silicon Mac with QEMU, UTM, VMware Fusion (and Parallels Desktop),
+     for every arm64 build;
+   - `linux-vmware`: Linux with VMware Workstation, for `vmware_desktop` amd64;
+   - `windows-hyperv`: Windows with Hyper-V, for `hyperv` amd64.
+
+   Without them, the GitHub-hosted runner builds `libvirt` and `virtualbox` for amd64.
+
+`.github/workflows/check.yml` runs `./check.sh` (unit tests, the manifest, `packer validate`) and
+re-verifies every pinned ISO against its upstream signature, weekly too, so a moved URL or a
+rotated key shows up before a release.
+
+## Licence
+
+This repository is under the [Apache License 2.0](LICENSE) ([NOTICE](NOTICE)). The boxes are not:
+each is its operating system, under its own licence and trademark policy ([docs/licensing.md](docs/licensing.md)).

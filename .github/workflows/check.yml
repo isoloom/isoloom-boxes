@@ -1,0 +1,31 @@
+# The repository's own check on every push and pull request: ./check.sh (unit tests, the
+# manifest, packer fmt and validate over a box of each kind), then upstream's signatures over
+# every pinned ISO.
+name: check
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  schedule:
+    - cron: "41 5 * * 1" # weekly: a pinned URL that moved, or a key upstream rotated, shows here
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: "1.16.3"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gpgv gpg
+      - run: ./check.sh
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+      - name: Upstream signatures
+        env:
+          ISO_CACHE: ${{ runner.temp }}/iso
+        run: python3 tools/media.py verify
