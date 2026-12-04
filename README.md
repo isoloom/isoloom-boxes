@@ -195,6 +195,9 @@ The pre-push hook (`git config core.hooksPath .githooks`) runs both.
 every pinned ISO against its upstream signature, weekly too, so a moved URL or a rotated key
 shows up before a release. Every workflow starts with no token permissions and grants each job
 only `contents: read`; actions are pinned to commit SHAs, which Dependabot updates monthly.
+Packer's plugins are pinned to exact versions in `packer/plugins.pkr.hcl`; the check workflow
+caches them on `main` and the release workflow only reads that cache, so a build downloads none
+from GitHub (whose API rate-limits a runner).
 
 ## Licence
 
