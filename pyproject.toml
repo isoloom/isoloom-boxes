@@ -1,0 +1,18 @@
+# Tooling only: the tools are scripts run with python3 (standard library, no dependencies).
+[project]
+name = "isoloom-boxes"
+version = "0"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["tools", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RET", "PTH", "C4", "PIE", "PL", "RUF"]
+ignore = [
+  "PLR0912", # argparse front ends and manifest checks branch by nature
+  "PLR0913",
+  "PLR2004", # small literal sizes and exit codes read better inline
+]

@@ -1,0 +1,13 @@
+# The workflows' actions are pinned to commit SHAs (zizmor checks it): Dependabot proposes the
+# new SHA, with its version in the comment, once a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

@@ -19,12 +19,10 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
-import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import manifest as mf  # noqa: E402
-import publish  # noqa: E402
+import manifest as mf
+import publish
 
 
 def csv(s: str | None) -> list[str] | None:
@@ -33,19 +31,31 @@ def csv(s: str | None) -> list[str] | None:
 
 
 def selected(m: dict, a) -> list[mf.Build]:
-    return mf.builds(m, csv(a.boxes), csv(a.providers), csv(a.arches), csv(a.runners), private=a.private)
+    return mf.builds(
+        m,
+        boxes=csv(a.boxes),
+        providers=csv(a.providers),
+        arches=csv(a.arches),
+        runners=csv(a.runners),
+        private=a.private,
+    )
 
 
 def matrix(m: dict, builds: list[mf.Build]) -> dict:
-    return {"include": [{
-        "box": b.box,
-        "provider": b.provider,
-        "arch": b.arch,
-        "runner": b.runner,
-        "runs_on": m["runners"][b.runner]["runs_on"],
-        "source": mf.SOURCE[b.provider],
-        "public": m["boxes"][b.box]["public"],
-    } for b in builds]}
+    return {
+        "include": [
+            {
+                "box": b.box,
+                "provider": b.provider,
+                "arch": b.arch,
+                "runner": b.runner,
+                "runs_on": m["runners"][b.runner]["runs_on"],
+                "source": mf.SOURCE[b.provider],
+                "public": m["boxes"][b.box]["public"],
+            }
+            for b in builds
+        ]
+    }
 
 
 def next_version(published: list[set[str]], today: datetime.date) -> str:
@@ -58,13 +68,19 @@ def next_version(published: list[set[str]], today: datetime.date) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sp = ap.add_subparsers(dest="cmd", required=True)
     for name in ("list", "matrix", "version"):
         p = sp.add_parser(name)
         for f in ("boxes", "providers", "arches", "runners"):
             p.add_argument(f"--{f}", default="")
-        p.add_argument("--private", action="store_true", help="with no --boxes, include the boxes that may not be redistributed")
+        p.add_argument(
+            "--private",
+            action="store_true",
+            help="with no --boxes, include the boxes that may not be redistributed",
+        )
         if name == "version":
             p.add_argument("--base-url", required=True)
             p.add_argument("--date", help="YYYY-MM-DD (default: today, UTC)")
@@ -77,10 +93,16 @@ def main(argv=None) -> int:
     elif a.cmd == "matrix":
         print(json.dumps(matrix(m, builds)))
     else:
-        today = datetime.date.fromisoformat(a.date) if a.date else datetime.datetime.now(datetime.timezone.utc).date()
+        today = (
+            datetime.date.fromisoformat(a.date)
+            if a.date
+            else datetime.datetime.now(datetime.timezone.utc).date()
+        )
         published = []
         for box in sorted({b.box for b in builds} or m["boxes"]):
-            meta = publish.fetch_json(publish.public_url(a.base_url, f"{mf.full_name(m, box)}/metadata.json"))
+            meta = publish.fetch_json(
+                publish.public_url(a.base_url, f"{mf.full_name(m, box)}/metadata.json")
+            )
             published.append({v["version"] for v in (meta or {}).get("versions", [])})
         print(next_version(published, today))
     return 0
