@@ -137,8 +137,16 @@ class S3Store:
         if r.returncode != 0:
             if "404" in r.stderr or "Not Found" in r.stderr:
                 return None
-            raise PublishError(f"head-object {key}: {r.stderr.strip()}")
+            raise PublishError(f"head-object {key}: {r.stderr.strip()}{self._why()}")
         return int(json.loads(r.stdout)["ContentLength"])
+
+    def _why(self) -> str:
+        """A HEAD error has no body, so only its status (400, 403): a listing's error says
+        what is wrong (a malformed access key, a bucket the token can't read)."""
+        r = self._aws(
+            "s3api", "list-objects-v2", "--bucket", self.bucket, "--max-keys", "1", check=False
+        )
+        return f"\n  listing the bucket: {r.stderr.strip()}" if r.returncode else ""
 
     def get(self, key: str) -> bytes | None:
         if self.size(key) is None:
