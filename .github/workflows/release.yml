@@ -41,8 +41,7 @@ on:
         type: boolean
         default: true
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release
@@ -55,12 +54,17 @@ env:
 jobs:
   plan:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       version: ${{ steps.plan.outputs.version }}
       boxes: ${{ steps.plan.outputs.boxes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: plan
         env:
           BOXES: ${{ inputs.boxes }}
@@ -94,19 +98,29 @@ jobs:
   media:
     needs: plan
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gpgv gpg
       - name: Upstream signatures
         env:
           ISO_CACHE: ${{ runner.temp }}/iso
-        run: python3 tools/media.py verify ${{ needs.plan.outputs.boxes }}
+          BOXES: ${{ needs.plan.outputs.boxes }}
+        run: |
+          read -ra boxes <<< "$BOXES"
+          python3 tools/media.py verify "${boxes[@]}"
 
   build:
     needs: [plan, media]
     name: ${{ matrix.box }} ${{ matrix.provider }}/${{ matrix.arch }}
     runs-on: ${{ matrix.runs_on }}
     timeout-minutes: 360
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -114,8 +128,13 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       OUTPUT: ${{ github.workspace }}/output
+      BOX: ${{ matrix.box }}
+      PROVIDER: ${{ matrix.provider }}
+      ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Room on the hosted runner
         if: runner.environment == 'github-hosted'
@@ -124,7 +143,7 @@ jobs:
           sudo docker image prune --all --force >/dev/null || true
           df -h "$GITHUB_WORKSPACE"
 
-      - uses: hashicorp/setup-packer@v3
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
         with:
           version: "1.16.3"
 
@@ -141,7 +160,11 @@ jobs:
         run: |
           # VirtualBox can't run while KVM holds the CPU's virtualization.
           sudo modprobe -r kvm_amd kvm_intel kvm || true
-          wget -qO- https://www.virtualbox.org/download/oracle_vbox_2016.asc | sudo gpg --dearmor -o /usr/share/keyrings/oracle-virtualbox.gpg
+          # Oracle's apt signing key, kept in keys/ (virtualbox.org refuses some runners), checked
+          # against its published fingerprint.
+          key=keys/oracle-virtualbox.asc
+          grep -qx 'fpr:::::::::B9F8D658297AF3EFC18D5CDFA2F683C52980AECF:' <<< "$(gpg --show-keys --with-colons "$key")"
+          sudo gpg --dearmor -o /usr/share/keyrings/oracle-virtualbox.gpg "$key"
           echo "deb [arch=amd64 signed-by=/usr/share/keyrings/oracle-virtualbox.gpg] https://download.virtualbox.org/virtualbox/debian $(lsb_release -cs) contrib" | sudo tee /etc/apt/sources.list.d/virtualbox.list
           sudo apt-get update -qq
           sudo apt-get install -y -qq virtualbox-7.1 xorriso
@@ -151,7 +174,7 @@ jobs:
         env:
           PACKER_CACHE_DIR: ${{ runner.temp }}/packer_cache
           PACKER_GITHUB_API_TOKEN: ${{ github.token }}
-        run: python3 tools/build.py "${{ matrix.box }}" --provider "${{ matrix.provider }}" --arch "${{ matrix.arch }}" --output "$OUTPUT"
+        run: python3 tools/build.py "$BOX" --provider "$PROVIDER" --arch "$ARCH" --output "$OUTPUT"
 
       - name: Upload to R2
         if: env.PUBLISH == 'true'
@@ -160,20 +183,21 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
           AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ vars.R2_BUCKET }}
         run: |
-          python3 tools/publish.py upload "${{ matrix.box }}" "$OUTPUT/${{ matrix.box }}/${{ matrix.provider }}-${{ matrix.arch }}.box" \
-            --version "$VERSION" --provider "${{ matrix.provider }}" --arch "${{ matrix.arch }}" \
-            --store "s3://${{ vars.R2_BUCKET }}" --base-url "$BASE_URL" \
+          python3 tools/publish.py upload "$BOX" "$OUTPUT/$BOX/$PROVIDER-$ARCH.box" \
+            --version "$VERSION" --provider "$PROVIDER" --arch "$ARCH" \
+            --store "s3://$BUCKET" --base-url "$BASE_URL" \
             --out "$OUTPUT/fragment.json"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.PUBLISH == 'true'
         with:
           name: fragment-${{ matrix.box }}-${{ matrix.provider }}-${{ matrix.arch }}
           path: output/fragment.json
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.PUBLISH != 'true'
         with:
           name: box-${{ matrix.box }}-${{ matrix.provider }}-${{ matrix.arch }}
@@ -190,9 +214,14 @@ jobs:
     # The builds that succeeded are released even when others failed.
     if: always() && needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.publish)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: fragment-*
           path: fragments
@@ -202,10 +231,15 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
           AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ vars.R2_BUCKET }}
         run: |
           shopt -s nullglob
           frags=(fragments/*/fragment.json)
           if [ ${#frags[@]} = 0 ]; then echo "::error::no build succeeded"; exit 1; fi
-          python3 tools/publish.py release "${frags[@]}" --store "s3://${{ vars.R2_BUCKET }}" --base-url "$BASE_URL"
+          python3 tools/publish.py release "${frags[@]}" --store "s3://$BUCKET" --base-url "$BASE_URL"
       - name: Every published build is served
-        run: python3 tools/publish.py verify --base-url "$BASE_URL" ${{ needs.plan.outputs.boxes }}
+        env:
+          BOXES: ${{ needs.plan.outputs.boxes }}
+        run: |
+          read -ra boxes <<< "$BOXES"
+          python3 tools/publish.py verify --base-url "$BASE_URL" "${boxes[@]}"

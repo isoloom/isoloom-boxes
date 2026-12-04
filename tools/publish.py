@@ -9,7 +9,8 @@ Layout of the registry, the same as HCP Vagrant's API answers, so Vagrant reads 
     index.json                     every box: its metadata URL, versions and builds
     isoloom/images.yml             Isoloom's image table for the published boxes
 
-    tools/publish.py upload  BOX FILE --version V --provider P --arch A --store S --base-url U --out F
+    tools/publish.py upload  BOX FILE --version V --provider P --arch A --out F
+                             --store S --base-url U
     tools/publish.py release FRAGMENT... --store S --base-url U
     tools/publish.py retire  BOX VERSION --store S --base-url U [--delete-files]
     tools/publish.py index   --store S --base-url U
@@ -42,9 +43,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import manifest as mf  # noqa: E402
+import manifest as mf
 
 BOX_CACHE = "public, max-age=31536000, immutable"
 JSON_CACHE = "public, max-age=300"
@@ -56,61 +57,57 @@ class PublishError(Exception):
     pass
 
 
-def read_bytes(path: str) -> bytes:
-    with open(path, "rb") as f:
-        return f.read()
+def read_json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def read_json(path: str):
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+def file_url_path(url: str) -> Path:
+    return Path(urllib.parse.unquote(urllib.parse.urlparse(url).path))
+
+
+def atomic_write(dest: Path, data: bytes) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    part.write_bytes(data)
+    part.replace(dest)
 
 
 # --- stores ---------------------------------------------------------------------------------
+
 
 class FolderStore:
     """A registry in a folder (a NAS share, a test's temporary folder)."""
 
     def __init__(self, root: str):
-        self.root = root[len("file://"):] if root.startswith("file://") else root
+        self.root = file_url_path(root) if root.startswith("file://") else Path(root)
 
-    def _path(self, key: str) -> str:
-        return os.path.join(self.root, *key.split("/"))
+    def _path(self, key: str) -> Path:
+        return self.root.joinpath(*key.split("/"))
 
     def size(self, key: str) -> int | None:
         p = self._path(key)
-        return os.path.getsize(p) if os.path.exists(p) else None
+        return p.stat().st_size if p.is_file() else None
 
     def get(self, key: str) -> bytes | None:
         p = self._path(key)
-        return read_bytes(p) if os.path.exists(p) else None
+        return p.read_bytes() if p.is_file() else None
 
-    def put_file(self, key: str, path: str, content_type: str, cache: str) -> None:
+    def put_file(self, key: str, path: Path, content_type: str, cache: str) -> None:
         dest = self._path(key)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        shutil.copyfile(path, dest + ".part")
-        os.replace(dest + ".part", dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        part = dest.with_name(dest.name + ".part")
+        shutil.copyfile(path, part)
+        part.replace(dest)
 
     def put_bytes(self, key: str, data: bytes, content_type: str, cache: str) -> None:
-        dest = self._path(key)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest + ".part", "wb") as f:
-            f.write(data)
-        os.replace(dest + ".part", dest)
+        atomic_write(self._path(key), data)
 
     def delete(self, key: str) -> None:
-        p = self._path(key)
-        if os.path.exists(p):
-            os.remove(p)
+        self._path(key).unlink(missing_ok=True)
 
     def keys(self, prefix: str) -> list[str]:
-        out = []
         base = self._path(prefix.rstrip("/"))
-        for dirpath, _, files in os.walk(base):
-            for f in files:
-                rel = os.path.relpath(os.path.join(dirpath, f), self.root)
-                out.append(rel.replace(os.sep, "/"))
-        return sorted(out)
+        return sorted(p.relative_to(self.root).as_posix() for p in base.rglob("*") if p.is_file())
 
 
 class S3Store:
@@ -128,8 +125,12 @@ class S3Store:
         self.env.setdefault("AWS_RESPONSE_CHECKSUM_VALIDATION", "when_required")
         self.env.setdefault("AWS_DEFAULT_REGION", "auto")
 
-    def _aws(self, *args: str, check: bool = True, capture: bool = True) -> subprocess.CompletedProcess:
-        return subprocess.run(["aws", *args], env=self.env, check=check, capture_output=capture, text=True)
+    def _aws(
+        self, *args: str, check: bool = True, capture: bool = True
+    ) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["aws", *args], env=self.env, check=check, capture_output=capture, text=True
+        )
 
     def size(self, key: str) -> int | None:
         r = self._aws("s3api", "head-object", "--bucket", self.bucket, "--key", key, check=False)
@@ -143,27 +144,46 @@ class S3Store:
         if self.size(key) is None:
             return None
         with tempfile.TemporaryDirectory() as tmp:
-            out = os.path.join(tmp, "obj")
-            self._aws("s3", "cp", "--no-progress", f"s3://{self.bucket}/{key}", out)
-            return read_bytes(out)
+            out = Path(tmp) / "obj"
+            self._aws("s3", "cp", "--no-progress", f"s3://{self.bucket}/{key}", str(out))
+            return out.read_bytes()
 
-    def put_file(self, key: str, path: str, content_type: str, cache: str) -> None:
-        self._aws("s3", "cp", "--no-progress", "--content-type", content_type, "--cache-control", cache,
-                  path, f"s3://{self.bucket}/{key}", capture=False)
+    def put_file(self, key: str, path: Path, content_type: str, cache: str) -> None:
+        self._aws(
+            "s3",
+            "cp",
+            "--no-progress",
+            "--content-type",
+            content_type,
+            "--cache-control",
+            cache,
+            str(path),
+            f"s3://{self.bucket}/{key}",
+            capture=False,
+        )
 
     def put_bytes(self, key: str, data: bytes, content_type: str, cache: str) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            p = os.path.join(tmp, "obj")
-            with open(p, "wb") as f:
-                f.write(data)
+            p = Path(tmp) / "obj"
+            p.write_bytes(data)
             self.put_file(key, p, content_type, cache)
 
     def delete(self, key: str) -> None:
         self._aws("s3", "rm", f"s3://{self.bucket}/{key}")
 
     def keys(self, prefix: str) -> list[str]:
-        r = self._aws("s3api", "list-objects-v2", "--bucket", self.bucket, "--prefix", prefix,
-                      "--query", "Contents[].Key", "--output", "json")
+        r = self._aws(
+            "s3api",
+            "list-objects-v2",
+            "--bucket",
+            self.bucket,
+            "--prefix",
+            prefix,
+            "--query",
+            "Contents[].Key",
+            "--output",
+            "json",
+        )
         return sorted(json.loads(r.stdout or "null") or [])
 
 
@@ -173,6 +193,7 @@ def store_for(url: str):
 
 # --- public URLs ----------------------------------------------------------------------------
 
+
 def public_url(base_url: str, key: str) -> str:
     return base_url.rstrip("/") + "/" + key
 
@@ -180,8 +201,8 @@ def public_url(base_url: str, key: str) -> str:
 def served_size(url: str, tries: int = 6) -> int | None:
     """The size the public URL serves, or None when it serves nothing (404)."""
     if url.startswith("file://"):
-        p = urllib.parse.unquote(urllib.parse.urlparse(url).path)
-        return os.path.getsize(p) if os.path.exists(p) else None
+        p = file_url_path(url)
+        return p.stat().st_size if p.is_file() else None
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers=UA, method="HEAD")
@@ -198,8 +219,8 @@ def served_size(url: str, tries: int = 6) -> int | None:
 
 def fetch_json(url: str):
     if url.startswith("file://"):
-        p = urllib.parse.unquote(urllib.parse.urlparse(url).path)
-        return read_json(p) if os.path.exists(p) else None
+        p = file_url_path(url)
+        return read_json(p) if p.is_file() else None
     sep = "&" if "?" in url else "?"
     try:
         req = urllib.request.Request(f"{url}{sep}t={int(time.time())}", headers=UA)
@@ -213,11 +234,14 @@ def fetch_json(url: str):
 
 # --- metadata -------------------------------------------------------------------------------
 
+
 def version_key(v: str) -> tuple:
     return tuple(int(x) for x in v.split("."))
 
 
-def merge(meta: dict | None, name: str, description: str, fragments: list[dict], replace: bool = False) -> dict:
+def merge(
+    meta: dict | None, name: str, description: str, fragments: list[dict], replace: bool = False
+) -> dict:
     """`meta` (a box's metadata.json, or None) with the fragments' builds added. A build that is
     already there with another checksum is refused unless `replace`: a version's file never
     changes under someone who downloaded it. Versions are never dropped here."""
@@ -242,11 +266,17 @@ def merge(meta: dict | None, name: str, description: str, fragments: list[dict],
             "checksum_type": fr["checksum_type"],
             "checksum": fr["checksum"],
         }
-        same = [p for p in version["providers"] if p["name"] == fr["provider"] and p["architecture"] == fr["arch"]]
+        same = [
+            p
+            for p in version["providers"]
+            if p["name"] == fr["provider"] and p["architecture"] == fr["arch"]
+        ]
         if same and same[0]["checksum"] != fr["checksum"] and not replace:
             raise PublishError(
-                f"{name} {fr['version']} already has a {fr['provider']}/{fr['arch']} build with another checksum: "
-                "publish a new version (or --replace, which breaks anyone who downloaded it)")
+                f"{name} {fr['version']} already has a {fr['provider']}/{fr['arch']} build"
+                " with another checksum: publish a new version"
+                " (or --replace, which breaks anyone who downloaded it)"
+            )
         version["providers"] = [p for p in version["providers"] if p not in same] + [entry]
     for version in meta["versions"]:
         version["providers"].sort(key=lambda p: (p["name"], p["architecture"]))
@@ -265,7 +295,9 @@ def index_entry(meta: dict, metadata_url: str) -> dict:
         "description": meta.get("description", ""),
         "metadata": metadata_url,
         "versions": [v["version"] for v in meta["versions"]],
-        "providers": sorted({f"{p['name']}/{p['architecture']}" for v in meta["versions"] for p in v["providers"]}),
+        "providers": sorted(
+            {f"{p['name']}/{p['architecture']}" for v in meta["versions"] for p in v["providers"]}
+        ),
     }
 
 
@@ -280,7 +312,12 @@ def write_index(store, base_url: str, m: dict) -> list[dict]:
     idx.sort(key=lambda e: e["box"])
     store.put_bytes("index.json", json_bytes(idx), "application/json", JSON_CACHE)
     published = {e["box"]: {p.split("/")[0] for p in e["providers"]} for e in idx}
-    store.put_bytes("isoloom/images.yml", isoloom_images(m, base_url, published).encode(), "application/yaml", JSON_CACHE)
+    store.put_bytes(
+        "isoloom/images.yml",
+        isoloom_images(m, base_url, published).encode(),
+        "application/yaml",
+        JSON_CACHE,
+    )
     return idx
 
 
@@ -310,15 +347,16 @@ def json_bytes(obj) -> bytes:
     return (json.dumps(obj, indent=1, ensure_ascii=False) + "\n").encode()
 
 
-def sha256_file(path: str) -> str:
+def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with path.open("rb") as f:
         while chunk := f.read(8 << 20):
             h.update(chunk)
     return h.hexdigest()
 
 
 # --- commands -------------------------------------------------------------------------------
+
 
 def cmd_upload(a, m) -> int:
     b = mf.box(m, a.box)
@@ -328,23 +366,29 @@ def cmd_upload(a, m) -> int:
         raise PublishError(f"{a.box} has no {a.provider}/{a.arch} build")
     if not b["public"] and not a.private_store:
         raise PublishError(
-            f"{a.box} may not be redistributed ({b['licensing']}): publish it only to a store nobody else "
-            "can download from, and say so with --private-store")
+            f"{a.box} may not be redistributed ({b['licensing']}): publish it only to a store"
+            " nobody else can download from, and say so with --private-store"
+        )
     store = store_for(a.store)
     name = mf.full_name(m, a.box)
     key = f"{name}/{a.version}/{a.provider}-{a.arch}.box"
-    size = os.path.getsize(a.file)
+    size = a.file.stat().st_size
     digest = sha256_file(a.file)
     existing = store.size(key)
     if existing is not None and not a.replace:
-        raise PublishError(f"{key} is already in the store ({existing} bytes): publish a new version")
+        raise PublishError(
+            f"{key} is already in the store ({existing} bytes): publish a new version"
+        )
     print(f"uploading {a.file} ({size / 2**30:.2f} GiB) to {key}", flush=True)
     store.put_file(key, a.file, "application/octet-stream", BOX_CACHE)
     url = public_url(a.base_url, key)
     served = served_size(url)
     if served != size:
-        raise PublishError(f"{url} serves {served} bytes, not {size}: is the store served at {a.base_url}?")
+        raise PublishError(
+            f"{url} serves {served} bytes, not {size}: is the store served at {a.base_url}?"
+        )
     media = b["media"][a.arch]
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     fragment = {
         "box": name,
         "version": a.version,
@@ -354,11 +398,10 @@ def cmd_upload(a, m) -> int:
         "size": size,
         "checksum_type": "sha256",
         "checksum": digest,
-        "version_description": f"{b['description']} Built {datetime.date.today().isoformat()} from {b['release']}.",
+        "version_description": f"{b['description']} Built {today} from {b['release']}.",
         "media": {"url": media["urls"][0], "checksum": media["checksum"]},
     }
-    with open(a.out, "w") as f:
-        json.dump(fragment, f, indent=1)
+    a.out.write_text(json.dumps(fragment, indent=1))
     print(f"served at {url}; fragment {a.out}")
     return 0
 
@@ -370,7 +413,8 @@ def cmd_release(a, m) -> int:
     for fr in fragments:
         served = served_size(fr["url"])
         if served != fr["size"]:
-            print(f"skipped {fr['box']} {fr['provider']}/{fr['arch']}: {fr['url']} serves {served}, not {fr['size']}")
+            build = f"{fr['box']} {fr['provider']}/{fr['arch']}"
+            print(f"skipped {build}: {fr['url']} serves {served}, not {fr['size']}")
             continue
         by_box.setdefault(fr["box"], []).append(fr)
     if not by_box:
@@ -380,13 +424,21 @@ def cmd_release(a, m) -> int:
         short = name.split("/", 1)[1]
         key = f"{name}/metadata.json"
         raw = store.get(key)
-        meta = merge(json.loads(raw) if raw else None, name, mf.box(m, short)["description"], frs, a.replace)
+        meta = merge(
+            json.loads(raw) if raw else None, name, mf.box(m, short)["description"], frs, a.replace
+        )
         store.put_bytes(key, json_bytes(meta), "application/json", JSON_CACHE)
         served = fetch_json(public_url(a.base_url, key))
-        have = {(v["version"], p["name"], p["architecture"]) for v in (served or {}).get("versions", []) for p in v["providers"]}
+        have = {
+            (v["version"], p["name"], p["architecture"])
+            for v in (served or {}).get("versions", [])
+            for p in v["providers"]
+        }
         missing = [f for f in frs if (f["version"], f["provider"], f["arch"]) not in have]
         if missing:
-            raise PublishError(f"{public_url(a.base_url, key)} doesn't list {len(missing)} new build(s) yet")
+            raise PublishError(
+                f"{public_url(a.base_url, key)} doesn't list {len(missing)} new build(s) yet"
+            )
         print(f"{name}: " + ", ".join(f"{f['version']} {f['provider']}/{f['arch']}" for f in frs))
     idx = write_index(store, a.base_url, m)
     print(f"index.json: {len(idx)} boxes")
@@ -439,32 +491,43 @@ def cmd_verify(a, m) -> int:
                 size = served_size(p["url"])
                 ok = bool(size and size > 0)
                 bad += not ok
-                print(f"{'ok' if ok else 'FAIL':5} {name} {v['version']} {p['name']}/{p['architecture']} {p['url']}")
+                build = f"{name} {v['version']} {p['name']}/{p['architecture']}"
+                print(f"{'ok' if ok else 'FAIL':5} {build} {p['url']}")
     return 1 if bad else 0
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sp = ap.add_subparsers(dest="cmd", required=True)
 
     def target(p, store=True):
         if store:
             p.add_argument("--store", required=True, help="s3://<bucket>, or a folder")
-        p.add_argument("--base-url", required=True, help="where the store is served (https://<domain>, file:///<folder>)")
+        p.add_argument(
+            "--base-url",
+            required=True,
+            help="where the store is served (https://<domain>, file:///<folder>)",
+        )
 
     u = sp.add_parser("upload")
     u.add_argument("box")
-    u.add_argument("file")
+    u.add_argument("file", type=Path)
     u.add_argument("--version", required=True)
     u.add_argument("--provider", required=True)
     u.add_argument("--arch", required=True)
-    u.add_argument("--out", required=True, help="where to write the fragment")
+    u.add_argument("--out", type=Path, required=True, help="where to write the fragment")
     u.add_argument("--replace", action="store_true", help="overwrite a box file already published")
-    u.add_argument("--private-store", action="store_true",
-                   help="the store isn't public: allows boxes whose terms forbid redistribution (manifest: public false)")
+    u.add_argument(
+        "--private-store",
+        action="store_true",
+        help="the store isn't public: allows boxes whose terms forbid redistribution"
+        " (manifest: public false)",
+    )
     target(u)
     r = sp.add_parser("release")
-    r.add_argument("fragments", nargs="+")
+    r.add_argument("fragments", nargs="+", type=Path)
     r.add_argument("--replace", action="store_true")
     target(r)
     t = sp.add_parser("retire")
@@ -480,8 +543,14 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     m = mf.load()
     try:
-        return {"upload": cmd_upload, "release": cmd_release, "retire": cmd_retire,
-                "index": cmd_index, "images": cmd_images, "verify": cmd_verify}[a.cmd](a, m)
+        return {
+            "upload": cmd_upload,
+            "release": cmd_release,
+            "retire": cmd_retire,
+            "index": cmd_index,
+            "images": cmd_images,
+            "verify": cmd_verify,
+        }[a.cmd](a, m)
     except PublishError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

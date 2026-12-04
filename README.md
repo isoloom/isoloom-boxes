@@ -87,7 +87,8 @@ Each version's description names the upstream release it was built from (`13.8.0
 
 ```
 manifest.json         every box: its ISO's URLs, checksum, and how the checksum is verified
-keys/                 the distributions' signing keys (fingerprints pinned in the manifest)
+keys/                 the distributions' signing keys (fingerprints pinned in the manifest), and
+                      Oracle's VirtualBox apt key (fingerprint pinned in release.yml)
 packer/               one Packer configuration for every box and hypervisor
   sources.pkr.hcl       a source per hypervisor
   build.pkr.hcl         the linux and windows builds: provisioners, then the box
@@ -152,7 +153,7 @@ A box marked `public: false` needs `--private-store` there, to say nobody else d
    files; `python3 tools/media.py verify <box>` checks them.
 3. A new installer family needs its answers in `packer/http/`, its boot command in
    `packer/locals.pkr.hcl`, and its packages in `packer/scripts/linux/`.
-4. `./check.sh`, then build it on each hypervisor you can.
+4. `./lint.sh && ./check.sh`, then build it on each hypervisor you can.
 
 Moving a box to its distribution's newest point release is `python3 tools/media.py pin <box>`
 (Windows: `pin <box> --hash`), reviewed and merged like any change.
@@ -181,9 +182,19 @@ Set up once (Cloudflare dashboard, then the repository's settings):
 
    Without them, the GitHub-hosted runner builds `libvirt` and `virtualbox` for amd64.
 
-`.github/workflows/check.yml` runs `./check.sh` (unit tests, the manifest, `packer validate`) and
-re-verifies every pinned ISO against its upstream signature, weekly too, so a moved URL or a
-rotated key shows up before a release.
+## Checks
+
+`./lint.sh` runs the static checks, each tool pinned and run through
+[uv](https://docs.astral.sh/uv/): ruff (Python lint and format, configured in `pyproject.toml`),
+shellcheck, actionlint, and zizmor (the workflows' security: pinned actions, no credentials left
+in checkouts, no `${{ }}` expanded into scripts). `./check.sh` runs the unit tests, loads the
+manifest, and runs `packer fmt` and `packer validate` over a box of each kind on each hypervisor.
+The pre-push hook (`git config core.hooksPath .githooks`) runs both.
+
+`.github/workflows/check.yml` runs the same two on every push and pull request, and re-verifies
+every pinned ISO against its upstream signature, weekly too, so a moved URL or a rotated key
+shows up before a release. Every workflow starts with no token permissions and grants each job
+only `contents: read`; actions are pinned to commit SHAs, which Dependabot updates monthly.
 
 ## Licence
 

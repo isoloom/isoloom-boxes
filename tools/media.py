@@ -35,12 +35,12 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import manifest as mf  # noqa: E402
+import manifest as mf
 
 UA = {"User-Agent": "isoloom-boxes-media/1"}
-CACHE = os.environ.get("ISO_CACHE", os.path.join(mf.ROOT, ".cache", "iso"))
+CACHE = Path(os.environ.get("ISO_CACHE") or mf.ROOT / ".cache" / "iso")
 
 
 class VerifyError(Exception):
@@ -48,6 +48,7 @@ class VerifyError(Exception):
 
 
 # --- fetching -------------------------------------------------------------------------------
+
 
 def _open(url: str, method: str = "GET", tries: int = 4):
     for i in range(tries):
@@ -69,60 +70,59 @@ def fetch(url: str) -> bytes:
         return r.read()
 
 
-def write(path: str, data: bytes) -> None:
-    with open(path, "wb") as f:
-        f.write(data)
-
-
-def read_text(path: str) -> str:
-    with open(path, encoding="utf-8", errors="replace") as f:
-        return f.read()
-
-
 def fetch_text(url: str) -> str:
     return fetch(url).decode("utf-8", "replace")
 
 
-def download_hash(url: str, algo: str, dest: str | None = None) -> tuple[str, int]:
+def url_name(url: str) -> str:
+    """The file name a URL ends with."""
+    return url.split("?", maxsplit=1)[0].rsplit("/", 1)[-1]
+
+
+def _stream(url: str, h, out=None) -> int:
+    n = 0
+    with _open(url) as r:
+        while chunk := r.read(8 << 20):
+            h.update(chunk)
+            n += len(chunk)
+            if out:
+                out.write(chunk)
+    return n
+
+
+def download_hash(url: str, algo: str, dest: Path | None = None) -> tuple[str, int]:
     """Stream `url`, returning its digest and size; keep it at `dest` when given."""
     h = hashlib.new(algo)
-    n = 0
-    out = open(dest + ".part", "wb") if dest else None
-    try:
-        with _open(url) as r:
-            while chunk := r.read(8 << 20):
-                h.update(chunk)
-                n += len(chunk)
-                if out:
-                    out.write(chunk)
-    finally:
-        if out:
-            out.close()
-    if dest:
-        os.replace(dest + ".part", dest)
+    if dest is None:
+        n = _stream(url, h)
+        return h.hexdigest(), n
+    part = dest.with_name(dest.name + ".part")
+    with part.open("wb") as out:
+        n = _stream(url, h, out)
+    part.replace(dest)
     return h.hexdigest(), n
 
 
-def cached_iso(url: str, checksum: str | None) -> str:
+def cached_iso(url: str, checksum: str | None) -> Path:
     """The ISO at `url` in the local cache (ISO_CACHE), downloaded once and checked when the
     checksum is known."""
-    os.makedirs(CACHE, exist_ok=True)
-    path = os.path.join(CACHE, os.path.basename(url.split("?")[0]))
-    if os.path.exists(path):
-        if not checksum or file_hash(path, checksum.split(":")[0]) == checksum.split(":")[1]:
+    CACHE.mkdir(parents=True, exist_ok=True)
+    path = CACHE / url_name(url)
+    algo, _, want = (checksum or "sha256:").partition(":")
+    if path.exists():
+        if not want or file_hash(path, algo) == want:
             return path
-        os.remove(path)
-    algo = checksum.split(":")[0] if checksum else "sha256"
+        path.unlink()
     digest, _ = download_hash(url, algo, path)
-    if checksum and digest != checksum.split(":")[1]:
-        os.remove(path)
+    if want and digest != want:
+        path.unlink()
         raise VerifyError(f"{url}: {algo} {digest}, the manifest pins {checksum}")
     return path
 
 
-def file_hash(path: str, algo: str) -> str:
+def file_hash(path: Path, algo: str) -> str:
     h = hashlib.new(algo)
-    with open(path, "rb") as f:
+    with path.open("rb") as f:
         while chunk := f.read(8 << 20):
             h.update(chunk)
     return h.hexdigest()
@@ -130,23 +130,46 @@ def file_hash(path: str, algo: str) -> str:
 
 # --- signatures -----------------------------------------------------------------------------
 
-def gpgv(m: dict, key: str, signature: str, data: str) -> str:
-    """Check `signature` (a file) over `data` (a file) with manifest key `key`; return the
-    signing key's primary fingerprint, which must be the manifest's."""
+
+def gpgv(m: dict, key: str, signature: bytes, data: Path) -> str:
+    """Check `signature` (a detached signature) over the file `data` with manifest key `key`;
+    return the signing key's primary fingerprint, which must be the manifest's."""
     tool = shutil.which("gpgv") or shutil.which("gpgv2")
     gpg = shutil.which("gpg")
     if not tool or not gpg:
-        raise VerifyError("gpgv and gpg are needed to check upstream signatures (apt-get install gpgv gpg / brew install gnupg)")
+        raise VerifyError(
+            "gpgv and gpg are needed to check upstream signatures"
+            " (apt-get install gpgv gpg / brew install gnupg)"
+        )
     k = m["keys"][key]
     with tempfile.TemporaryDirectory() as tmp:
-        keyring = os.path.join(tmp, "keyring.gpg")
-        subprocess.run([gpg, "--batch", "--homedir", tmp, "--dearmor", "--output", keyring,
-                        os.path.join(mf.ROOT, k["file"])], check=True, capture_output=True)
-        r = subprocess.run([tool, "--homedir", tmp, "--status-fd", "1", "--keyring", keyring, signature, data],
-                           capture_output=True, text=True)
-    valid = [line.split() for line in r.stdout.splitlines() if line.startswith("[GNUPG:] VALIDSIG ")]
+        keyring, sig = Path(tmp) / "keyring.gpg", Path(tmp) / "signature"
+        sig.write_bytes(signature)
+        subprocess.run(
+            [
+                gpg,
+                "--batch",
+                "--homedir",
+                tmp,
+                "--dearmor",
+                "--output",
+                keyring,
+                mf.ROOT / k["file"],
+            ],
+            check=True,
+            capture_output=True,
+        )
+        r = subprocess.run(
+            [tool, "--homedir", tmp, "--status-fd", "1", "--keyring", keyring, sig, data],
+            capture_output=True,
+            text=True,
+            check=False,  # a bad signature is reported below
+        )
+    valid = [
+        line.split() for line in r.stdout.splitlines() if line.startswith("[GNUPG:] VALIDSIG ")
+    ]
     if r.returncode != 0 or not valid:
-        raise VerifyError(f"bad signature {os.path.basename(signature)} with key {key}:\n{r.stderr.strip()}")
+        raise VerifyError(f"bad signature over {data.name} with key {key}:\n{r.stderr.strip()}")
     primary = valid[0][-1].upper()
     if primary != k["fingerprint"]:
         raise VerifyError(f"signed by {primary}, the manifest pins {k['fingerprint']} for {key}")
@@ -154,7 +177,7 @@ def gpgv(m: dict, key: str, signature: str, data: str) -> str:
 
 
 def sums_entry(text: str, file_name: str) -> str:
-    """The digest of `file_name` in a SHA256SUMS/SHA512SUMS file (`<hex>  name` or `<hex> *name`)."""
+    """The digest of `file_name` in a SHA256SUMS/SHA512SUMS file (`<hex>  name`, `<hex> *name`)."""
     for line in text.splitlines():
         parts = line.split()
         if len(parts) == 2 and parts[1].lstrip("*") == file_name:
@@ -166,37 +189,53 @@ def algo_of(hex_digest: str) -> str:
     return {64: "sha256", 128: "sha512"}[len(hex_digest)]
 
 
+def signed_sums_checksum(m: dict, v: dict, file_name: str) -> tuple[str, str]:
+    """`file_name`'s checksum (`<algo>:<hex>`) in upstream's signed checksum file, once its
+    signature checks; and the signing key's fingerprint."""
+    with tempfile.TemporaryDirectory() as tmp:
+        sums = Path(tmp) / "sums"
+        sums.write_bytes(fetch(v["sums"]))
+        fpr = gpgv(m, v["key"], fetch(v["signature"]), sums)
+        digest = sums_entry(sums.read_text(encoding="utf-8", errors="replace"), file_name)
+    return f"{algo_of(digest)}:{digest}", fpr
+
+
+def signed_iso(m: dict, v: dict, url: str, checksum: str | None) -> tuple[Path, str]:
+    """The ISO at `url`, cached, once upstream's signature over it checks; and the signing
+    key's fingerprint."""
+    path = cached_iso(url, checksum)
+    return path, gpgv(m, v["key"], fetch(v["signature"]), path)
+
+
 # --- verify ---------------------------------------------------------------------------------
+
 
 def verify(m: dict, name: str, arch: str, full: bool = False) -> str:
     md = mf.box(m, name)["media"][arch]
     v = md["verify"]
     url = md["urls"][0]
-    file_name = os.path.basename(url)
+    file_name = url_name(url)
     checksum = md.get("checksum")
     if v["method"] == "signed-sums":
-        with tempfile.TemporaryDirectory() as tmp:
-            sums, sig = os.path.join(tmp, "sums"), os.path.join(tmp, "sig")
-            write(sums, fetch(v["sums"]))
-            write(sig, fetch(v["signature"]))
-            fpr = gpgv(m, v["key"], sig, sums)
-            digest = sums_entry(read_text(sums), file_name)
-        want = f"{algo_of(digest)}:{digest}"
+        want, fpr = signed_sums_checksum(m, v, file_name)
         if checksum != want:
-            raise VerifyError(f"{name}/{arch}: upstream's signed sums say {want}, the manifest pins {checksum}")
+            raise VerifyError(
+                f"{name}/{arch}: upstream's signed sums say {want}, the manifest pins {checksum}"
+            )
         if full:
             cached_iso(url, checksum)
         return f"{name}/{arch}: {file_name} matches upstream's signed checksums (key {fpr})"
     if v["method"] == "signed-iso":
-        path = cached_iso(url, checksum)
-        with tempfile.TemporaryDirectory() as tmp:
-            sig = os.path.join(tmp, "sig")
-            write(sig, fetch(v["signature"]))
-            fpr = gpgv(m, v["key"], sig, path)
-        return f"{name}/{arch}: {file_name} carries upstream's signature (key {fpr}) and the pinned checksum"
+        _, fpr = signed_iso(m, v, url, checksum)
+        return (
+            f"{name}/{arch}: {file_name} carries upstream's signature (key {fpr})"
+            " and the pinned checksum"
+        )
     # pinned
     if not checksum:
-        raise VerifyError(f"{name}/{arch}: no checksum pinned yet (tools/media.py pin {name} --hash)")
+        raise VerifyError(
+            f"{name}/{arch}: no checksum pinned yet (tools/media.py pin {name} --hash)"
+        )
     with _open(url, method="HEAD") as r:
         size = int(r.headers.get("Content-Length") or 0)
     if md.get("size") and size != md["size"]:
@@ -209,6 +248,7 @@ def verify(m: dict, name: str, arch: str, full: bool = False) -> str:
 
 # --- pin ------------------------------------------------------------------------------------
 
+
 def _versions(listing: str, pattern: str) -> list[str]:
     found = set(re.findall(pattern, listing))
     return sorted(found, key=lambda s: [int(x) for x in re.findall(r"\d+", s)])
@@ -219,29 +259,55 @@ def _debian(major: str) -> tuple[str, dict]:
     current = _versions(fetch_text(f"{base}/release/"), rf'href="({major}\.\d+\.\d+)/"')
     archived = _versions(fetch_text(f"{base}/archive/"), rf'href="({major}\.\d+\.\d+)/"')
     release = (current or archived)[-1]
-    roots = [f"{base}/release/{release}", f"{base}/archive/{release}"] if current else [f"{base}/archive/{release}"]
+    roots = (
+        [f"{base}/release/{release}", f"{base}/archive/{release}"]
+        if current
+        else [f"{base}/archive/{release}"]
+    )
     media = {}
     for arch in ("amd64", "arm64"):
         iso = f"debian-{release}-{arch}-netinst.iso"
         media[arch] = {
             "urls": [f"{r}/{arch}/iso-cd/{iso}" for r in roots],
-            "verify": {"method": "signed-sums", "sums": f"{roots[0]}/{arch}/iso-cd/SHA512SUMS",
-                       "signature": f"{roots[0]}/{arch}/iso-cd/SHA512SUMS.sign", "key": "debian-cd"},
+            "verify": {
+                "method": "signed-sums",
+                "sums": f"{roots[0]}/{arch}/iso-cd/SHA512SUMS",
+                "signature": f"{roots[0]}/{arch}/iso-cd/SHA512SUMS.sign",
+                "key": "debian-cd",
+            },
         }
     return release, media
 
 
 def _ubuntu(series: str) -> tuple[str, dict]:
-    points = _versions(fetch_text("https://releases.ubuntu.com/"), rf'href="({re.escape(series)}\.\d+)/"')
+    points = _versions(
+        fetch_text("https://releases.ubuntu.com/"), rf'href="({re.escape(series)}\.\d+)/"'
+    )
     release = points[-1] if points else series
     amd = f"https://releases.ubuntu.com/{release}"
     arm = f"https://cdimage.ubuntu.com/ubuntu/releases/{release}/release"
     return release, {
-        "amd64": {"urls": [f"{amd}/ubuntu-{release}-live-server-amd64.iso",
-                           f"https://old-releases.ubuntu.com/releases/{release}/ubuntu-{release}-live-server-amd64.iso"],
-                  "verify": {"method": "signed-sums", "sums": f"{amd}/SHA256SUMS", "signature": f"{amd}/SHA256SUMS.gpg", "key": "ubuntu-cdimage"}},
-        "arm64": {"urls": [f"{arm}/ubuntu-{release}-live-server-arm64.iso"],
-                  "verify": {"method": "signed-sums", "sums": f"{arm}/SHA256SUMS", "signature": f"{arm}/SHA256SUMS.gpg", "key": "ubuntu-cdimage"}},
+        "amd64": {
+            "urls": [
+                f"{amd}/ubuntu-{release}-live-server-amd64.iso",
+                f"https://old-releases.ubuntu.com/releases/{release}/ubuntu-{release}-live-server-amd64.iso",
+            ],
+            "verify": {
+                "method": "signed-sums",
+                "sums": f"{amd}/SHA256SUMS",
+                "signature": f"{amd}/SHA256SUMS.gpg",
+                "key": "ubuntu-cdimage",
+            },
+        },
+        "arm64": {
+            "urls": [f"{arm}/ubuntu-{release}-live-server-arm64.iso"],
+            "verify": {
+                "method": "signed-sums",
+                "sums": f"{arm}/SHA256SUMS",
+                "signature": f"{arm}/SHA256SUMS.gpg",
+                "key": "ubuntu-cdimage",
+            },
+        },
     }
 
 
@@ -253,8 +319,14 @@ def _alpine(branch: str) -> tuple[str, dict]:
         block = y.split("flavor: alpine-virt", 1)[1]
         iso = re.search(r"\n\s+iso: (\S+)", block).group(1)
         release = re.search(r"\n\s+version: (\S+)", block).group(1)
-        media[arch] = {"urls": [f"{base}/{iso}"],
-                       "verify": {"method": "signed-iso", "signature": f"{base}/{iso}.asc", "key": "alpine-ncopa"}}
+        media[arch] = {
+            "urls": [f"{base}/{iso}"],
+            "verify": {
+                "method": "signed-iso",
+                "signature": f"{base}/{iso}.asc",
+                "key": "alpine-ncopa",
+            },
+        }
     return release, media
 
 
@@ -265,9 +337,15 @@ def _kali() -> tuple[str, dict]:
     media = {}
     for arch in ("amd64", "arm64"):
         iso = f"kali-linux-{release}-installer-netinst-{arch}.iso"
-        media[arch] = {"urls": [f"{base}/{iso}", f"https://old.kali.org/kali-images/kali-{release}/{iso}"],
-                       "verify": {"method": "signed-sums", "sums": f"{base}/SHA256SUMS",
-                                  "signature": f"{base}/SHA256SUMS.gpg", "key": "kali-archive"}}
+        media[arch] = {
+            "urls": [f"{base}/{iso}", f"https://old.kali.org/kali-images/kali-{release}/{iso}"],
+            "verify": {
+                "method": "signed-sums",
+                "sums": f"{base}/SHA256SUMS",
+                "signature": f"{base}/SHA256SUMS.gpg",
+                "key": "kali-archive",
+            },
+        }
     return release, media
 
 
@@ -289,34 +367,32 @@ def pin(m: dict, name: str, hash_pinned: bool = False) -> list[str]:
                 continue
             v = md["verify"]
             if v["method"] == "signed-sums":
-                with tempfile.TemporaryDirectory() as tmp:
-                    sums, sig = os.path.join(tmp, "sums"), os.path.join(tmp, "sig")
-                    write(sums, fetch(v["sums"]))
-                    write(sig, fetch(v["signature"]))
-                    gpgv(m, v["key"], sig, sums)
-                    digest = sums_entry(read_text(sums), os.path.basename(md["urls"][0]))
-                md["checksum"] = f"{algo_of(digest)}:{digest}"
+                md["checksum"], _ = signed_sums_checksum(m, v, url_name(md["urls"][0]))
             else:  # signed-iso: the signature covers the ISO, so hash what was verified
-                path = cached_iso(md["urls"][0], None)
-                with tempfile.TemporaryDirectory() as tmp:
-                    sig = os.path.join(tmp, "sig")
-                    write(sig, fetch(v["signature"]))
-                    gpgv(m, v["key"], sig, path)
+                path, _ = signed_iso(m, v, md["urls"][0], None)
                 md["checksum"] = f"sha256:{file_hash(path, 'sha256')}"
             if b["media"][arch].get("checksum") != md["checksum"]:
                 notes.append(f"{name}/{arch}: {b['release']} -> {release}")
-            b["media"][arch] = {"urls": md["urls"], "checksum": md["checksum"], "verify": md["verify"]}
+            b["media"][arch] = {
+                "urls": md["urls"],
+                "checksum": md["checksum"],
+                "verify": md["verify"],
+            }
         b["release"] = release
     else:
         for arch, md in b["media"].items():
             if md["verify"]["method"] != "pinned":
                 continue
             if not hash_pinned:
-                notes.append(f"{name}/{arch}: pinned media, left as it is (--hash downloads and hashes it)")
+                notes.append(
+                    f"{name}/{arch}: pinned media, left as it is (--hash downloads and hashes it)"
+                )
                 continue
             digest, size = download_hash(md["urls"][0], "sha256")
             if md.get("size") and size != md["size"]:
-                raise VerifyError(f"{name}/{arch}: downloaded {size} bytes, the manifest says {md['size']}")
+                raise VerifyError(
+                    f"{name}/{arch}: downloaded {size} bytes, the manifest says {md['size']}"
+                )
             md["checksum"], md["size"] = f"sha256:{digest}", size
             notes.append(f"{name}/{arch}: pinned sha256:{digest}")
     return notes
@@ -324,16 +400,23 @@ def pin(m: dict, name: str, hash_pinned: bool = False) -> list[str]:
 
 # --- command line ---------------------------------------------------------------------------
 
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sp = ap.add_subparsers(dest="cmd", required=True)
     v = sp.add_parser("verify")
     v.add_argument("boxes", nargs="*")
     v.add_argument("--arch", action="append")
-    v.add_argument("--full", action="store_true", help="also download every ISO and check its checksum")
+    v.add_argument(
+        "--full", action="store_true", help="also download every ISO and check its checksum"
+    )
     p = sp.add_parser("pin")
     p.add_argument("boxes", nargs="*")
-    p.add_argument("--hash", action="store_true", help="download pinned (Windows) media and pin its SHA-256")
+    p.add_argument(
+        "--hash", action="store_true", help="download pinned (Windows) media and pin its SHA-256"
+    )
     s = sp.add_parser("show")
     s.add_argument("box")
     s.add_argument("arch")
@@ -341,8 +424,7 @@ def main(argv=None) -> int:
 
     if a.cmd == "pin":
         # Pinning may start from entries that don't check yet (a checksum still to hash).
-        with open(mf.MANIFEST, encoding="utf-8") as f:
-            m = json.load(f)
+        m = json.loads(mf.MANIFEST.read_text(encoding="utf-8"))
         for name in a.boxes or list(m["boxes"]):
             for note in pin(m, name, a.hash):
                 print(note)
