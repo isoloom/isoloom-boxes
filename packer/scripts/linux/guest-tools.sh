@@ -56,7 +56,9 @@ case "$FAMILY:$PACKER_BUILDER_TYPE" in
     umount /mnt/vbox
     rm -f /tmp/VBoxGuestAdditions.iso
     # Its exit status says nothing of the modules it failed to build: a box without them has
-    # no shared folders, so refuse it here.
+    # no shared folders, so refuse it here. Its graphics module (vboxvideo) may not build
+    # against a distribution's kernel (Debian 13's, with VirtualBox 7.1 and 7.2): it isn't
+    # needed, the kernel has its own vboxvideo driver.
     for module in vboxguest vboxsf; do
       modinfo -k "$(uname -r)" "$module" >/dev/null 2>&1 || {
         echo "Guest Additions built no $module module for $(uname -r):" >&2
