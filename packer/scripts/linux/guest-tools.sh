@@ -55,6 +55,15 @@ case "$FAMILY:$PACKER_BUILDER_TYPE" in
     sh /mnt/vbox/VBoxLinuxAdditions.run --nox11 || [ $? -eq 2 ]
     umount /mnt/vbox
     rm -f /tmp/VBoxGuestAdditions.iso
+    # Its exit status says nothing of the modules it failed to build: a box without them has
+    # no shared folders, so refuse it here.
+    for module in vboxguest vboxsf; do
+      modinfo -k "$(uname -r)" "$module" >/dev/null 2>&1 || {
+        echo "Guest Additions built no $module module for $(uname -r):" >&2
+        cat /var/log/vboxadd-setup.log >&2 || true
+        exit 1
+      }
+    done
     ;;
   *:parallels-iso)
     apt_install build-essential dkms "linux-headers-$(uname -r)"

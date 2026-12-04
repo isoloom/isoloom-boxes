@@ -18,7 +18,7 @@ fi
 
 uvx "$RUFF" check tools tests
 uvx "$RUFF" format --check tools tests
-uvx --from "$SHELLCHECK" shellcheck -x check.sh lint.sh packer/scripts/linux/*.sh .githooks/*
+uvx --from "$SHELLCHECK" shellcheck -x check.sh lint.sh tools/*.sh .github/scripts/*.sh packer/scripts/linux/*.sh .githooks/*
 uvx --from "$ACTIONLINT" actionlint
 uvx "$ZIZMOR" --offline --min-severity low .github/workflows
 echo "lint.sh: ok"

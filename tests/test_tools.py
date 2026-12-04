@@ -109,6 +109,29 @@ class Versions(unittest.TestCase):
         self.assertLess(publish.version_key("202612.4.2"), publish.version_key("202612.4.10"))
 
 
+class Trials(unittest.TestCase):
+    def test_a_hosted_runner_boots_the_newest_amd64_libvirt_and_virtualbox_builds(self):
+        old = publish.merge(None, BOX, "D", [fragment(version="202611.1.0")])
+        meta = publish.merge(
+            old,
+            BOX,
+            "D",
+            [
+                fragment(),
+                fragment(provider="virtualbox"),
+                fragment(arch="arm64", checksum="b" * 64),
+            ],
+        )
+        x = plan.trials({BOX: meta, "isoloom/kali": None}, "https://boxes.example")
+        self.assertEqual(
+            [(i["version"], i["provider"], i["arch"]) for i in x["include"]],
+            [("202612.4.0", "libvirt", "amd64"), ("202612.4.0", "virtualbox", "amd64")],
+        )
+        self.assertEqual(
+            x["include"][0]["url"], "https://boxes.example/isoloom/debian-13/metadata.json"
+        )
+
+
 class Merge(unittest.TestCase):
     def test_a_first_release_makes_the_metadata(self):
         meta = publish.merge(

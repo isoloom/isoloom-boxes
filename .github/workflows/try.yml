@@ -1,0 +1,69 @@
+# Boot published boxes the way their users do, from the registry's metadata.json, and check
+# them (tools/try.sh): SSH, sudo, the network, fresh host keys, the guest tools, a synced folder.
+# Runs after every release, and by hand. A GitHub-hosted runner boots the amd64 libvirt and
+# virtualbox builds; the others need a runner of their kind.
+name: try
+
+on:
+  workflow_dispatch:
+    inputs:
+      boxes:
+        description: "Boxes (comma-separated, empty: all)"
+        default: ""
+  workflow_call:
+    inputs:
+      boxes:
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  BASE_URL: ${{ vars.BOXES_BASE_URL }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          BOXES: ${{ inputs.boxes }}
+        run: |
+          # Comma- or space-separated (the release passes its plan's list).
+          matrix=$(python3 tools/plan.py try --base-url "$BASE_URL" --boxes "${BOXES// /,}")
+          echo "$matrix" | jq -r '.include[] | "\(.box) \(.version) \(.provider)/\(.arch)"'
+          if [ "$(echo "$matrix" | jq '.include | length')" = 0 ]; then
+            echo "::error::nothing published that this runner can boot"; exit 1
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  boot:
+    needs: plan
+    name: ${{ matrix.box }} ${{ matrix.version }} ${{ matrix.provider }}/${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      URL: ${{ matrix.url }}
+      PROVIDER: ${{ matrix.provider }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The provider and Vagrant
+        run: .github/scripts/setup-runner.sh "$PROVIDER" --vagrant
+      - name: Boot and check
+        run: tools/try.sh "$URL" "$PROVIDER" "$ARCH"

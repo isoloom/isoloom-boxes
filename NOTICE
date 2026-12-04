@@ -10,6 +10,8 @@ It includes third-party files, each under its own terms:
 - keys/debian-cd.asc, keys/ubuntu-cdimage.asc, keys/alpine-ncopa.asc, keys/kali-archive.asc:
   the public OpenPGP keys Debian, Ubuntu, Alpine Linux and Kali Linux sign their release media
   with, as their projects publish them (fingerprints in manifest.json).
+- keys/hashicorp.asc: the public OpenPGP key HashiCorp signs its apt repository with, as
+  https://apt.releases.hashicorp.com/gpg publishes it.
 - keys/oracle-virtualbox.asc: the public OpenPGP key Oracle signs VirtualBox's apt repository
   with, as https://www.virtualbox.org/download/oracle_vbox_2016.asc publishes it.
 - .githooks/lib.sh, commit-msg, pre-commit, pre-push: from https://github.com/isoloom/isoloom

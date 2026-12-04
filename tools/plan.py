@@ -4,6 +4,8 @@
     tools/plan.py list [filters]                      the builds, one a line
     tools/plan.py matrix [filters]                    the builds as a GitHub Actions matrix (JSON)
     tools/plan.py version --base-url U [--boxes ..]   the release's version
+    tools/plan.py try --base-url U [--boxes ..]       the published builds a hosted runner boots
+                                                      (tools/try.sh), as a matrix (JSON)
 
 Filters, each a comma-separated list (empty: all): --boxes, --providers, --arches, --runners.
 With no --boxes, the boxes the manifest marks `public: false` (their media's terms don't allow
@@ -58,6 +60,41 @@ def matrix(m: dict, builds: list[mf.Build]) -> dict:
     }
 
 
+# What a GitHub-hosted runner (amd64 Linux, KVM) can boot.
+HOSTED = {("libvirt", "amd64"), ("virtualbox", "amd64")}
+
+
+def trials(published: dict[str, dict], base_url: str) -> dict:
+    """The newest version's builds of each published box (name to its metadata.json) that a
+    hosted runner boots, as a matrix for tools/try.sh."""
+    include = []
+    for name, meta in sorted(published.items()):
+        if not meta or not meta.get("versions"):
+            continue
+        newest = max(meta["versions"], key=lambda v: publish.version_key(v["version"]))
+        include += [
+            {
+                "box": name,
+                "version": newest["version"],
+                "provider": p["name"],
+                "arch": p["architecture"],
+                "url": publish.public_url(base_url, f"{name}/metadata.json"),
+            }
+            for p in newest["providers"]
+            if (p["name"], p["architecture"]) in HOSTED
+        ]
+    return {"include": include}
+
+
+def fetch_published(m: dict, base_url: str, boxes) -> dict[str, dict]:
+    return {
+        mf.full_name(m, box): publish.fetch_json(
+            publish.public_url(base_url, f"{mf.full_name(m, box)}/metadata.json")
+        )
+        for box in sorted(boxes)
+    }
+
+
 def next_version(published: list[set[str]], today: datetime.date) -> str:
     """`<YYYYMM>.<day>.<n>`, n the first that none of the boxes' published versions has."""
     stem = f"{today.year}{today.month:02d}.{today.day}"
@@ -72,7 +109,7 @@ def main(argv=None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sp = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("list", "matrix", "version"):
+    for name in ("list", "matrix", "version", "try"):
         p = sp.add_parser(name)
         for f in ("boxes", "providers", "arches", "runners"):
             p.add_argument(f"--{f}", default="")
@@ -81,8 +118,9 @@ def main(argv=None) -> int:
             action="store_true",
             help="with no --boxes, include the boxes that may not be redistributed",
         )
-        if name == "version":
+        if name in ("version", "try"):
             p.add_argument("--base-url", required=True)
+        if name == "version":
             p.add_argument("--date", help="YYYY-MM-DD (default: today, UTC)")
     a = ap.parse_args(argv)
     m = mf.load()
@@ -92,18 +130,19 @@ def main(argv=None) -> int:
             print(f"{b.box:22} {b.provider:15} {b.arch:6} {b.runner}")
     elif a.cmd == "matrix":
         print(json.dumps(matrix(m, builds)))
+    elif a.cmd == "try":
+        boxes = {b.box for b in builds} or m["boxes"]
+        print(json.dumps(trials(fetch_published(m, a.base_url, boxes), a.base_url)))
     else:
         today = (
             datetime.date.fromisoformat(a.date)
             if a.date
             else datetime.datetime.now(datetime.timezone.utc).date()
         )
-        published = []
-        for box in sorted({b.box for b in builds} or m["boxes"]):
-            meta = publish.fetch_json(
-                publish.public_url(a.base_url, f"{mf.full_name(m, box)}/metadata.json")
-            )
-            published.append({v["version"] for v in (meta or {}).get("versions", [])})
+        metas = fetch_published(m, a.base_url, {b.box for b in builds} or m["boxes"])
+        published = [
+            {v["version"] for v in (meta or {}).get("versions", [])} for meta in metas.values()
+        ]
         print(next_version(published, today))
     return 0
 

@@ -88,7 +88,7 @@ Each version's description names the upstream release it was built from (`13.8.0
 ```
 manifest.json         every box: its ISO's URLs, checksum, and how the checksum is verified
 keys/                 the distributions' signing keys (fingerprints pinned in the manifest), and
-                      Oracle's VirtualBox apt key (fingerprint pinned in release.yml)
+                      Oracle's and HashiCorp's apt keys (fingerprints pinned in .github/scripts/setup-runner.sh)
 packer/               one Packer configuration for every box and hypervisor
   sources.pkr.hcl       a source per hypervisor
   build.pkr.hcl         the linux and windows builds: provisioners, then the box
@@ -100,6 +100,7 @@ tools/media.py        verify and pin the media
 tools/build.py        build one box file with Packer
 tools/publish.py      upload, release (metadata.json, index.json), retire, verify
 tools/plan.py         the build matrix and the release's version
+tools/try.sh          boot a published box from the registry and check it
 ```
 
 1. **Media.** `tools/media.py verify` downloads each distribution's checksum file and its
@@ -190,6 +191,12 @@ shellcheck, actionlint, and zizmor (the workflows' security: pinned actions, no 
 in checkouts, no `${{ }}` expanded into scripts). `./check.sh` runs the unit tests, loads the
 manifest, and runs `packer fmt` and `packer validate` over a box of each kind on each hypervisor.
 The pre-push hook (`git config core.hooksPath .githooks`) runs both.
+
+`tools/try.sh <metadata URL> <provider> [arch]` boots a published box the way its users do and
+checks it: SSH with Vagrant's key replaced, passwordless sudo, DHCP on `eth0`, host keys made on
+the VM, the guest tools running, and a synced folder (VirtualBox's shared folders, rsync
+elsewhere). `.github/workflows/try.yml` runs it after every release, and by hand, on the builds
+a GitHub-hosted runner boots (`libvirt` and `virtualbox`, amd64).
 
 `.github/workflows/check.yml` runs the same two on every push and pull request, and re-verifies
 every pinned ISO against its upstream signature, weekly too, so a moved URL or a rotated key
