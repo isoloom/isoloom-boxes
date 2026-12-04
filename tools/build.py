@@ -143,7 +143,8 @@ def main(argv=None) -> int:
         return 0
     if not shutil.which("packer"):
         raise SystemExit("packer isn't installed (https://developer.hashicorp.com/packer/install)")
-    subprocess.run(["packer", "init", "-upgrade", "."], cwd=PACKER_DIR, check=True)
+    # Installs only the pinned plugins not already there (CI restores them from its cache).
+    subprocess.run(["packer", "init", "."], cwd=PACKER_DIR, check=True)
     subprocess.run(
         cmd,
         cwd=PACKER_DIR,

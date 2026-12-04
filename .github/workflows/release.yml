@@ -147,6 +147,14 @@ jobs:
         with:
           version: "1.16.3"
 
+      # The pinned Packer plugins from the check workflow's cache (only read here: a workflow
+      # that publishes never writes a cache); packer init downloads whatever is missing.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.environment == 'github-hosted'
+        with:
+          path: ~/.config/packer/plugins
+          key: packer-plugins-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packer/plugins.pkr.hcl') }}
+
       - name: QEMU and KVM
         if: runner.environment == 'github-hosted' && matrix.provider == 'libvirt'
         run: |
