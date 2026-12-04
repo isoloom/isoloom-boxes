@@ -14,6 +14,7 @@ Layout of the registry, the same as HCP Vagrant's API answers, so Vagrant reads 
     tools/publish.py release FRAGMENT... --store S --base-url U
     tools/publish.py retire  BOX VERSION --store S --base-url U [--delete-files]
     tools/publish.py index   --store S --base-url U
+    tools/publish.py access  --store S --base-url U       the credentials and URL, before a build
     tools/publish.py images  --base-url U              Isoloom's image table (YAML)
     tools/publish.py verify  --base-url U [BOX...]
 
@@ -105,6 +106,10 @@ class FolderStore:
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
 
+    def check_access(self) -> None:
+        if self.root.exists() and not self.root.is_dir():
+            raise PublishError(f"{self.root} isn't a folder")
+
     def keys(self, prefix: str) -> list[str]:
         base = self._path(prefix.rstrip("/"))
         return sorted(p.relative_to(self.root).as_posix() for p in base.rglob("*") if p.is_file())
@@ -143,10 +148,19 @@ class S3Store:
     def _why(self) -> str:
         """A HEAD error has no body, so only its status (400, 403): a listing's error says
         what is wrong (a malformed access key, a bucket the token can't read)."""
+        try:
+            self.check_access()
+        except PublishError as e:
+            return f"\n  {e}"
+        return ""
+
+    def check_access(self) -> None:
+        """Refuse credentials that can't list the bucket, with R2's own reason."""
         r = self._aws(
             "s3api", "list-objects-v2", "--bucket", self.bucket, "--max-keys", "1", check=False
         )
-        return f"\n  listing the bucket: {r.stderr.strip()}" if r.returncode else ""
+        if r.returncode:
+            raise PublishError(f"listing s3://{self.bucket}: {r.stderr.strip()}")
 
     def get(self, key: str) -> bytes | None:
         if self.size(key) is None:
@@ -474,6 +488,22 @@ def cmd_retire(a, m) -> int:
     return 0
 
 
+def cmd_access(a, m) -> int:
+    """Before a release builds anything: the store takes these credentials, and the base URL
+    answers (any HTTP status: an empty registry serves 404)."""
+    store_for(a.store).check_access()
+    if not a.base_url.startswith("file://"):
+        req = urllib.request.Request(a.base_url.rstrip("/") + "/", headers=UA, method="HEAD")
+        try:
+            urllib.request.urlopen(req, timeout=30).close()
+        except urllib.error.HTTPError:
+            pass
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise PublishError(f"{a.base_url} doesn't answer: {e}") from e
+    print(f"{a.store} takes these credentials; {a.base_url} answers")
+    return 0
+
+
 def cmd_index(a, m) -> int:
     idx = write_index(store_for(a.store), a.base_url, m)
     print(f"index.json: {len(idx)} boxes")
@@ -544,6 +574,7 @@ def main(argv=None) -> int:
     t.add_argument("--delete-files", action="store_true")
     target(t)
     target(sp.add_parser("index"))
+    target(sp.add_parser("access", help="check the store's credentials and the base URL"))
     target(sp.add_parser("images", help="print Isoloom's image table for every box"), store=False)
     v = sp.add_parser("verify")
     v.add_argument("boxes", nargs="*")
@@ -556,6 +587,7 @@ def main(argv=None) -> int:
             "release": cmd_release,
             "retire": cmd_retire,
             "index": cmd_index,
+            "access": cmd_access,
             "images": cmd_images,
             "verify": cmd_verify,
         }[a.cmd](a, m)

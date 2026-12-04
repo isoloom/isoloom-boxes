@@ -256,6 +256,17 @@ class FolderRegistry(unittest.TestCase):
         self.assertIn("skipped", out)
         self.assertFalse((self.box_dir / "metadata.json").exists())
 
+    def test_access_checks_the_store_before_anything_is_built(self):
+        code, out, _ = self.run_tool("access", *self.target())
+        self.assertEqual(code, 0)
+        self.assertIn("takes these credentials", out)
+        self.root.parent.joinpath("file").write_text("")
+        code, _, err = self.run_tool(
+            "access", "--store", self.tmp / "file", "--base-url", self.base
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("isn't a folder", err)
+
     def test_the_next_version_reads_what_is_published(self):
         self.release(self.upload("202612.4.0"))
         out = io.StringIO()

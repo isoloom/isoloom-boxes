@@ -1,6 +1,7 @@
 # Build boxes and publish them to the R2 registry.
 #
-# plan     the builds (manifest.json, narrowed by the inputs and the runners this repository has)
+# plan     R2's credentials checked first when publishing (seconds, not a build's minutes), then
+#          the builds (manifest.json, narrowed by the inputs and the runners this repository has)
 #          and the release's version (<YYYYMM>.<day>.<n>, read from what is published)
 # media    each chosen box's media checked against upstream's signatures
 # build    one job per box, provider and architecture: Packer builds the box file, which is
@@ -65,6 +66,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: R2 takes the credentials
+        if: env.PUBLISH == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ vars.R2_BUCKET }}
+        run: python3 tools/publish.py access --store "s3://$BUCKET" --base-url "$BASE_URL"
       - id: plan
         env:
           BOXES: ${{ inputs.boxes }}
