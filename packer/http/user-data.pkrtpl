@@ -9,6 +9,14 @@ autoinstall:
   timezone: UTC
   source:
     id: ubuntu-server-minimal
+  # DHCP on whichever Ethernet NIC the hypervisor gives (its name depends on the bus).
+  network:
+    version: 2
+    ethernets:
+      any:
+        match:
+          name: "e*"
+        dhcp4: true
   storage:
     layout:
       name: direct

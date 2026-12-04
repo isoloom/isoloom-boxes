@@ -26,13 +26,35 @@ case "$FAMILY" in
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends openssh-server sudo curl rsync ca-certificates
-    # Host keys: removed at clean-up, made again before sshd starts.
-    mkdir -p /etc/systemd/system/ssh.service.d
-    cat > /etc/systemd/system/ssh.service.d/10-host-keys.conf <<'EOF'
+    # Host keys: removed at clean-up, made at first boot before sshd (whose own start checks
+    # its configuration, keys included, so a drop-in on ssh.service would run too late).
+    cat > /etc/systemd/system/ssh-host-keys.service <<'EOF'
+[Unit]
+Description=Make the SSH host keys this VM doesn't have yet
+ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+Before=ssh.service ssh.socket
+
 [Service]
-ExecStartPre=/usr/bin/ssh-keygen -A
+Type=oneshot
+ExecStart=/usr/bin/ssh-keygen -A
+
+[Install]
+WantedBy=multi-user.target ssh.service
 EOF
-    systemctl enable ssh
+    systemctl enable ssh-host-keys.service ssh
+    # DHCP on eth0 (net.ifnames=0 names the first NIC so on every hypervisor), not on the name
+    # the build's NIC had.
+    if [ -f /etc/network/interfaces ] && [ "$FAMILY" != ubuntu ]; then
+      cat > /etc/network/interfaces <<'EOF'
+source /etc/network/interfaces.d/*
+
+auto lo
+iface lo inet loopback
+
+allow-hotplug eth0
+iface eth0 inet dhcp
+EOF
+    fi
     if [ "$FAMILY" != kali ]; then
       # cloud-init: Isoloom's QEMU and libvirt targets give a VM its addresses through it
       # (NoCloud); no other source is tried, so a boot without one doesn't wait.

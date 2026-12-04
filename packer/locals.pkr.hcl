@@ -40,7 +40,9 @@ locals {
   # command line.
   di_kernel = local.arm ? "/install.a64/vmlinuz" : "/install.amd/vmlinuz"
   di_initrd = local.arm ? "/install.a64/initrd.gz" : "/install.amd/initrd.gz"
-  di_args   = "auto=true priority=critical url=${local.http}/preseed.cfg hostname=vagrant domain=vagrantup.com ---"
+  # net.ifnames=0 (also after ---, which the installed system keeps): the first NIC is eth0 on
+  # every hypervisor, whatever bus it sits on (vagrant-qemu's arm64 NIC isn't PCI, Packer's is).
+  di_args = "auto=true priority=critical url=${local.http}/preseed.cfg hostname=vagrant domain=vagrantup.com net.ifnames=0 biosdevname=0 --- net.ifnames=0 biosdevname=0"
   boot_command = {
     debian  = local.efi ? local.di_grub : local.di_isolinux
     kali    = local.efi ? local.di_grub : local.di_isolinux
