@@ -24,10 +24,10 @@ source "qemu" "vm" {
   efi_firmware_vars = local.arm ? var.efi_firmware_vars : null
   cdrom_interface   = local.arm ? "virtio-scsi" : null
   qemuargs          = local.arm ? local.qemu_arm_args : null
-  # Windows has no virtio drivers on Microsoft's media: IDE and e1000 (the box's Vagrantfile
-  # sets the same for vagrant-libvirt).
+  # Windows has no virtio drivers on Microsoft's media: IDE, and e1000e (Server 2022 and newer
+  # dropped the e1000's driver); the box's Vagrantfile sets the same for vagrant-libvirt.
   disk_interface = local.windows ? "ide" : "virtio"
-  net_device     = local.windows ? "e1000" : "virtio-net"
+  net_device     = local.windows ? "e1000e" : "virtio-net"
 
   http_content     = local.http_content
   cd_content       = local.cd_content

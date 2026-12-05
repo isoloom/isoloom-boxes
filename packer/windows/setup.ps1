@@ -1,7 +1,10 @@
 # Run once at the vagrant user's first logon (autounattend.xml): the box's account settings and
 # WinRM over HTTP with basic authentication, as Vagrant's Windows boxes answer. WinRM opens last,
-# so Packer connects only once the rest is done.
+# so Packer connects only once the rest is done; nothing before it may stop it from opening (a
+# network still being identified, or none), since Packer would then wait for hours. Its log is
+# C:\Windows\Temp\setup.log.
 $ErrorActionPreference = "Stop"
+Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
 
 # The vagrant password never expires; no complexity rule stops "vagrant" being set again.
 Set-LocalUser -Name vagrant -PasswordNeverExpires $true
@@ -18,15 +21,31 @@ powercfg /hibernate off
 powercfg /change monitor-timeout-ac 0
 powercfg /change standby-timeout-ac 0
 
-# Every network private, so the WinRM rule applies to it.
-Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private
-New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Network\NewNetworkWindowOff" -Force -ErrorAction SilentlyContinue | Out-Null
+# No prompt asking whether to be found on a new network.
+New-Item -Path HKLM:\SYSTEM\CurrentControlSet\Control\Network\NewNetworkWindowOff -Force | Out-Null
 
-winrm quickconfig -q -force
-winrm set winrm/config '@{MaxTimeoutms="1800000"}'
-winrm set winrm/config/service '@{AllowUnencrypted="true"}'
-winrm set winrm/config/service/auth '@{Basic="true"}'
-winrm set winrm/config/winrs '@{MaxMemoryPerShellMB="2048"}'
+# Every network private, as Vagrant's users expect of a box. Windows may still be identifying
+# the network at first logon (its profile can't be changed then): wait for it a while, and go on
+# without it; WinRM doesn't depend on it.
+$deadline = (Get-Date).AddMinutes(5)
+do {
+  $profiles = @(Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "Identifying*" })
+  if ($profiles) { break }
+  Start-Sleep -Seconds 10
+} while ((Get-Date) -lt $deadline)
+try {
+  $profiles | Set-NetConnectionProfile -NetworkCategory Private
+} catch {
+  Write-Warning "the network's profile stays as it is: $_"
+}
+
+# WinRM over HTTP, on whatever profile the network has, its port open on all of them.
+Enable-PSRemoting -SkipNetworkProfileCheck -Force | Out-Null
+Set-Item WSMan:\localhost\MaxTimeoutms 1800000 -Force
+Set-Item WSMan:\localhost\Service\AllowUnencrypted $true -Force
+Set-Item WSMan:\localhost\Service\Auth\Basic $true -Force
+Set-Item WSMan:\localhost\Shell\MaxMemoryPerShellMB 2048 -Force
 Set-Service -Name WinRM -StartupType Automatic
-netsh advfirewall firewall add rule name="WinRM HTTP" dir=in action=allow protocol=TCP localport=5985 | Out-Null
+New-NetFirewallRule -DisplayName "WinRM HTTP" -Direction Inbound -Protocol TCP -LocalPort 5985 -Action Allow -Profile Any | Out-Null
 Restart-Service WinRM
+Stop-Transcript | Out-Null

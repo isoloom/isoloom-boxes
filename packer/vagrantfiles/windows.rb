@@ -14,7 +14,7 @@ Vagrant.configure("2") do |config|
   config.vm.provider :libvirt do |v|
     v.driver = "kvm"
     v.disk_bus = "ide"
-    v.nic_model_type = "e1000"
+    v.nic_model_type = "e1000e"
     v.memory = 4096
     v.cpus = 2
   end
