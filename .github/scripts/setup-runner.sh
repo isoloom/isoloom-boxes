@@ -1,13 +1,16 @@
 #!/bin/bash
-# Sets up a GitHub-hosted Ubuntu runner for one Vagrant provider, to build its boxes or, with
+# Sets up a GitHub-hosted runner for one Vagrant provider, to build its boxes or, with
 # --vagrant, to boot them:
-#   libvirt     QEMU with KVM (and arm64's UEFI firmware); with --vagrant, libvirt and the
-#               vagrant-libvirt plugin
-#   virtualbox  Oracle's VirtualBox (KVM unloaded: the two can't share the CPU)
-# --vagrant also installs Vagrant itself. Packages come from Ubuntu, Oracle's and HashiCorp's apt
-# repositories, whose signing keys are kept in keys/ and checked against their fingerprints.
+#   libvirt     (Ubuntu) QEMU with KVM (and arm64's UEFI firmware); with --vagrant, libvirt and
+#               the vagrant-libvirt plugin
+#   virtualbox  (Ubuntu) Oracle's VirtualBox (KVM unloaded: the two can't share the CPU)
+#   hyperv      (Windows Server) Hyper-V on a switch of its own (setup-hyperv.ps1), oscdimg for
+#               the answer CD, python3
+# --vagrant also installs Vagrant itself. On Ubuntu, packages come from Ubuntu, Oracle's and
+# HashiCorp's apt repositories, whose signing keys are kept in keys/ and checked against their
+# fingerprints; on Windows, from Chocolatey, which the runner image comes with.
 #
-#   .github/scripts/setup-runner.sh libvirt|virtualbox [--vagrant]
+#   .github/scripts/setup-runner.sh libvirt|virtualbox|hyperv [--vagrant]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -15,8 +18,25 @@ VIRTUALBOX=virtualbox-7.2
 VAGRANT=2.4.9-1
 VAGRANT_LIBVIRT=0.12.2
 
-provider=${1:?usage: setup-runner.sh libvirt|virtualbox [--vagrant]}
+provider=${1:?usage: setup-runner.sh libvirt|virtualbox|hyperv [--vagrant]}
 vagrant=${2:-}
+
+if [ "$provider" = hyperv ]; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/setup-hyperv.ps1 -Switch isoloom
+  echo "HYPERV_SWITCH=isoloom" >>"$GITHUB_ENV"
+  choco install --no-progress -y windows-adk-oscdimg
+  printf '%s\n' 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg' >>"$GITHUB_PATH"
+  # The workflows call python3, which Windows' Python doesn't have.
+  if ! command -v python3 >/dev/null; then
+    python=$(command -v python)
+    cp "$python" "$(dirname "$python")/python3.exe"
+  fi
+  if [ "$vagrant" = --vagrant ]; then
+    choco install --no-progress -y vagrant --version "${VAGRANT%-*}"
+    printf '%s\n' 'C:\HashiCorp\Vagrant\bin' >>"$GITHUB_PATH"
+  fi
+  exit 0
+fi
 
 # apt_repo <name> <key file> <fingerprint> <deb line without signed-by>
 apt_repo() {

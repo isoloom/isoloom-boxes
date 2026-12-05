@@ -50,9 +50,11 @@ Every box in [manifest.json](../manifest.json) says `public: true` or `public: f
     from the hypervisor's own ISO, under VMware's licence (Windows boxes are private anyway).
   - VirtualBox: the Guest Additions from VirtualBox's ISO, GPL v3 (Alpine: its own package).
   - Hyper-V: `hyperv-daemons` / `linux-cloud-tools` (GPL) from the distribution; built into Windows.
-  - **Parallels: Parallels Tools are proprietary.** Whether they may be redistributed inside a box
-    is to be checked against Parallels' licence before a Parallels build is published. No runner
-    builds them today.
+  - Parallels: Parallels Tools, proprietary, from Parallels Desktop's ISO. Parallels' product
+    terms allow distributing and installing them to make Parallels virtual machines work better,
+    which is what a box does; [bento](https://github.com/chef/bento) publishes Parallels boxes
+    with them. Building them needs a Parallels Desktop edition with `prlctl` (Pro or Business),
+    whose own licence the runner's owner checks for this use.
 - **cloud-init** (Apache 2.0 / GPL v3, from the distribution) on Debian.
 
 ## Source code

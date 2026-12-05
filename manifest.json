@@ -48,6 +48,11 @@
       "hosted": true,
       "about": "GitHub-hosted Linux runner: KVM for QEMU, VirtualBox once KVM is unloaded"
     },
+    "windows-hosted": {
+      "runs_on": "windows-2025",
+      "hosted": true,
+      "about": "GitHub-hosted Windows Server runner: Hyper-V on an internal switch with NAT and DHCP (.github/scripts/setup-hyperv.ps1)"
+    },
     "mac-arm64": {
       "runs_on": [
         "self-hosted",
@@ -85,7 +90,7 @@
     "libvirt/amd64": "linux-kvm",
     "virtualbox/amd64": "linux-kvm",
     "vmware_desktop/amd64": "linux-vmware",
-    "hyperv/amd64": "windows-hyperv",
+    "hyperv/amd64": "windows-hosted",
     "libvirt/arm64": "mac-arm64",
     "vmware_desktop/arm64": "mac-arm64",
     "utm/arm64": "mac-arm64",

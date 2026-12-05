@@ -137,6 +137,24 @@ class Trials(unittest.TestCase):
             x["include"][0]["url"], "https://boxes.example/isoloom/debian-13/metadata.json"
         )
 
+    def test_a_mac_runner_boots_the_arm64_builds_libvirt_under_vagrant_qemu(self):
+        meta = publish.merge(
+            None,
+            BOX,
+            "D",
+            [
+                fragment(),
+                fragment(arch="arm64", checksum="b" * 64),
+                fragment(provider="utm", arch="arm64", checksum="c" * 64),
+            ],
+        )
+        x = plan.trials({BOX: meta}, "https://boxes.example", runners=["mac-arm64"])
+        self.assertEqual(
+            [(i["provider"], i["arch"], i["try_provider"]) for i in x["include"]],
+            [("libvirt", "arm64", "qemu"), ("utm", "arm64", "utm")],
+        )
+        self.assertFalse(x["include"][0]["hosted"])
+
 
 class Merge(unittest.TestCase):
     def test_a_first_release_makes_the_metadata(self):

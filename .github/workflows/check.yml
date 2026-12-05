@@ -1,7 +1,7 @@
 # The repository's own checks on every push and pull request, the same the pre-push hook runs:
-# ./lint.sh (ruff, shellcheck, actionlint, zizmor) and ./check.sh (unit tests, the manifest,
-# packer fmt and validate over a box of each kind); then upstream's signatures over every
-# pinned ISO.
+# ./lint.sh (ruff, shellcheck, actionlint, zizmor, PSScriptAnalyzer) and ./check.sh (unit
+# tests, the manifest, packer fmt and validate over a box of each kind); then upstream's
+# signatures over every pinned ISO.
 name: check
 
 on:
