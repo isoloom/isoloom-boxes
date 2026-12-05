@@ -13,6 +13,17 @@ case "$FAMILY" in
     rm -f /etc/ssh/ssh_host_*
     if command -v cloud-init >/dev/null 2>&1; then cloud-init clean --logs || true; fi
     ;;
+  fedora|rocky)
+    dnf -y -q autoremove
+    dnf clean all -q
+    rm -f /etc/ssh/ssh_host_*
+    cloud-init clean --logs || true
+    ;;
+  arch)
+    yes | pacman -Scc --noprogressbar >/dev/null || true
+    rm -f /etc/ssh/ssh_host_*
+    cloud-init clean --logs || true
+    ;;
   alpine)
     rm -rf /var/cache/apk/*
     rm -f /etc/ssh/ssh_host_*

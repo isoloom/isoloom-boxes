@@ -5,10 +5,11 @@ locals {
   # in the box); arm64 has UEFI only.
   efi = local.arm
 
-  memory = var.memory > 0 ? var.memory : (local.windows ? 4096 : 2048)
-  disk   = var.disk_size > 0 ? var.disk_size : (local.windows ? 81920 : (var.family == "kali" ? 61440 : 40960))
-  work   = "${var.output_dir}/work/${var.box}-${var.arch}"
-  boxes  = "${var.output_dir}/${var.box}"
+  anaconda = contains(["fedora", "rocky"], var.family)
+  memory   = var.memory > 0 ? var.memory : (local.windows ? 4096 : (local.anaconda ? 3072 : 2048))
+  disk     = var.disk_size > 0 ? var.disk_size : (local.windows ? 81920 : (var.family == "kali" ? 61440 : 40960))
+  work     = "${var.output_dir}/work/${var.box}-${var.arch}"
+  boxes    = "${var.output_dir}/${var.box}"
 
   http = "http://{{ .HTTPIP }}:{{ .HTTPPort }}"
 
@@ -24,8 +25,24 @@ locals {
     alpine = {
       "/alpine.sh" = templatefile("${path.root}/http/alpine.sh.pkrtpl", { keys = local.vagrant_keys })
     }
+    fedora  = { "/ks.cfg" = templatefile("${path.root}/http/ks.cfg.pkrtpl", local.kickstart.fedora) }
+    rocky   = { "/ks.cfg" = templatefile("${path.root}/http/ks.cfg.pkrtpl", local.kickstart.rocky) }
+    arch    = { "/arch.sh" = file("${path.root}/http/arch.sh.pkrtpl") }
     windows = {}
   }[var.family]
+
+  # The mirrors Anaconda installs from: the release's own repositories, then its updates.
+  rpm_arch = local.arm ? "aarch64" : "x86_64"
+  kickstart = {
+    fedora = {
+      mirrorlist = "https://mirrors.fedoraproject.org/mirrorlist?repo=fedora-${var.os_version}&arch=${local.rpm_arch}"
+      repos      = { updates = "https://mirrors.fedoraproject.org/mirrorlist?repo=updates-released-f${var.os_version}&arch=${local.rpm_arch}" }
+    }
+    rocky = {
+      mirrorlist = "https://mirrors.rockylinux.org/mirrorlist?arch=${local.rpm_arch}&repo=BaseOS-${var.os_version}"
+      repos      = { AppStream = "https://mirrors.rockylinux.org/mirrorlist?arch=${local.rpm_arch}&repo=AppStream-${var.os_version}" }
+    }
+  }
 
   cd_content = local.windows ? {
     "autounattend.xml" = templatefile("${path.root}/windows/autounattend.xml.pkrtpl", {
@@ -48,11 +65,20 @@ locals {
     kali    = local.efi ? local.di_grub : local.di_isolinux
     ubuntu  = ["<wait5>c<wait2>", "linux /casper/vmlinuz autoinstall 'ds=nocloud;s=${local.http}/' ---<enter><wait2>", "initrd /casper/initrd<enter><wait2>", "boot<enter>"]
     alpine  = ["<wait45>root<enter><wait5>", "ifconfig eth0 up && udhcpc -i eth0 && wget -qO /tmp/alpine.sh ${local.http}/alpine.sh && sh /tmp/alpine.sh<enter>"]
+    fedora  = local.anaconda_grub
+    rocky   = local.efi || var.bios_bootloader == "grub" ? local.anaconda_grub : local.anaconda_isolinux
+    arch    = ["<enter><wait90>", "curl -fsSo /tmp/arch.sh ${local.http}/arch.sh && bash /tmp/arch.sh<enter>"]
     windows = ["<spacebar><wait><spacebar><wait><spacebar>"]
   }[var.family]
   di_isolinux = ["<wait5><esc><wait2>", "${local.di_kernel} initrd=${local.di_initrd} ${local.di_args}<enter>"]
   di_grub     = ["<wait5>c<wait2>", "linux ${local.di_kernel} ${local.di_args}<enter><wait2>", "initrd ${local.di_initrd}<enter><wait2>", "boot<enter>"]
-  boot_wait   = local.windows ? "2s" : "5s"
+  # Anaconda's kernel and initrd on the ISO, booted with the kickstart's URL. On GRUB (BIOS and
+  # UEFI), its command line; on isolinux (Rocky 9's BIOS), its boot: prompt, whose `linux` entry
+  # already names the ISO's label.
+  anaconda_args     = "inst.text inst.ks=${local.http}/ks.cfg net.ifnames=0 biosdevname=0"
+  anaconda_grub     = ["<wait5>c<wait2>", "linux /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=${var.iso_label} ${local.anaconda_args}<enter><wait2>", "initrd /images/pxeboot/initrd.img<enter><wait2>", "boot<enter>"]
+  anaconda_isolinux = ["<wait5><esc><wait2>", "linux ${local.anaconda_args}<enter>"]
+  boot_wait         = local.windows ? "2s" : "5s"
 
   # Linux: SSH as vagrant (the installers set the password `vagrant`, the provisioners install
   # Vagrant's insecure keys). Windows: WinRM over HTTP, set up by setup.ps1.
@@ -60,9 +86,9 @@ locals {
   shutdown_command = local.windows ? "shutdown /s /t 5 /f /d p:4:1 /c \"Packer shutdown\"" : "sudo poweroff"
 
   guest = {
-    virtualbox = local.windows ? lookup({ "server-2019" = "Windows2019_64", "server-2022" = "Windows2022_64", "server-2025" = "Windows2025_64", "11" = "Windows11_64" }, var.windows_guest, "Windows10_64") : lookup({ debian = "Debian_64", kali = "Debian_64", ubuntu = "Ubuntu_64" }, var.family, "Linux26_64")
+    virtualbox = local.windows ? lookup({ "server-2019" = "Windows2019_64", "server-2022" = "Windows2022_64", "server-2025" = "Windows2025_64", "11" = "Windows11_64" }, var.windows_guest, "Windows10_64") : lookup({ debian = "Debian_64", kali = "Debian_64", ubuntu = "Ubuntu_64", fedora = "Fedora_64", rocky = "RedHat_64", arch = "ArchLinux_64" }, var.family, "Linux26_64")
     vmware     = local.windows ? lookup({ "server-2019" = "windows2019srv-64", "server-2022" = "windows2019srvnext-64", "server-2025" = "windows2022srvnext-64", "11" = "windows11-64" }, var.windows_guest, "windows9-64") : (local.arm ? "arm-other6xlinux-64" : "other6xlinux-64")
-    parallels  = lookup({ debian = "debian", kali = "debian", ubuntu = "ubuntu", windows = "win-2019" }, var.family, "linux")
+    parallels  = lookup({ debian = "debian", kali = "debian", ubuntu = "ubuntu", fedora = "fedora-core", rocky = "rhel", windows = "win-2019" }, var.family, "linux")
   }
 
   # QEMU on arm64 has no default display or keyboard: give it both (Packer types the boot

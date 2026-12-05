@@ -68,6 +68,12 @@ class Manifest(unittest.TestCase):
         with self.assertRaisesRegex(mf.ManifestError, pattern):
             mf.check(bad)
 
+    def test_anaconda_media_names_its_label(self):
+        m = copy.deepcopy(self.m)
+        del m["boxes"]["fedora-45"]["media"]["amd64"]["label"]
+        with self.assertRaisesRegex(mf.ManifestError, "fedora-45.media.amd64.label"):
+            mf.check(m)
+
     def test_a_missing_checksum_is_refused(self):
         def change(boxes):
             boxes["debian-13"]["media"]["amd64"]["checksum"] = None
@@ -326,6 +332,32 @@ class Media(unittest.TestCase):
         with self.assertRaises(media.VerifyError):
             media.sums_entry(text, "missing.iso")
         self.assertEqual(media.algo_of("e" * 64), "sha256")
+
+    def test_a_bsd_style_checksum_file_entry(self):
+        text = (
+            "# Rocky-10.3-x86_64-boot.iso: 1 bytes\nSHA256 (Rocky-10.3-x86_64-boot.iso) = "
+            + "A" * 64
+        )
+        self.assertEqual(media.sums_entry(text, "Rocky-10.3-x86_64-boot.iso"), "a" * 64)
+        with self.assertRaises(media.VerifyError):
+            media.sums_entry(text, "Rocky-10.3")
+
+    def test_only_the_signed_text_of_an_inline_signature_is_read(self):
+        block = (
+            "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n"
+            "SHA256 (f.iso) = " + "b" * 64 + "\n- -----dash-escaped\n"
+            "-----BEGIN PGP SIGNATURE-----\n\nxyz\n-----END PGP SIGNATURE-----\n"
+        )
+        signed = media.clearsigned_text(block)
+        self.assertEqual(media.sums_entry(signed, "f.iso"), "b" * 64)
+        self.assertIn("\n-----dash-escaped", signed)
+        for forged in (
+            "SHA256 (g.iso) = " + "c" * 64 + "\n" + block,
+            block + "SHA256 (g.iso) = " + "c" * 64 + "\n",
+            block + block,
+        ):
+            with self.assertRaises(media.VerifyError):
+                media.clearsigned_text(forged)
 
     def test_the_iso_cache_keeps_only_media_with_the_pinned_checksum(self):
         with tempfile.TemporaryDirectory() as tmp:

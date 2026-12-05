@@ -20,6 +20,26 @@
       "file": "keys/kali-archive.asc",
       "fingerprint": "827C8569F2518CC677FECA1AED65462EC8D5E4C5",
       "source": "https://www.kali.org/docs/introduction/download-official-kali-linux-images/"
+    },
+    "fedora-45": {
+      "file": "keys/fedora-45.asc",
+      "fingerprint": "4F50A6114CD5C6976A7F1179655A4B02F577861E",
+      "source": "https://fedoraproject.org/security/"
+    },
+    "rocky-9": {
+      "file": "keys/rocky-9.asc",
+      "fingerprint": "21CB256AE16FC54C6E652949702D426D350D275D",
+      "source": "https://rockylinux.org/resources/gpg-key-info"
+    },
+    "rocky-10": {
+      "file": "keys/rocky-10.asc",
+      "fingerprint": "FC226859C0860BF0DDB95B085B106C736FEDFC85",
+      "source": "https://rockylinux.org/resources/gpg-key-info"
+    },
+    "arch-pierre": {
+      "file": "keys/arch-pierre.asc",
+      "fingerprint": "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+      "source": "https://archlinux.org/download/"
     }
   },
   "runners": {
@@ -298,6 +318,153 @@
       "isoloom_os": "kali",
       "public": true,
       "licensing": "Kali Linux is free software built on Debian; Kali publishes its own Vagrant box. The box is unofficial and says so: OffSec's trademark guidelines apply to the name."
+    },
+    "fedora-45": {
+      "description": "Fedora Server 45, a minimal install from the official netinst ISO (Anaconda, kickstart), with the vagrant user and the provider's guest tools from Fedora's repositories. Not provided or endorsed by the Fedora Project; Fedora is a trademark of Red Hat, Inc.",
+      "family": "fedora",
+      "release": "45-1.4",
+      "upstream": {
+        "kind": "fedora",
+        "release": "45"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Server/x86_64/iso/Fedora-Server-netinst-x86_64-45-1.4.iso",
+            "https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/45/Server/x86_64/iso/Fedora-Server-netinst-x86_64-45-1.4.iso"
+          ],
+          "checksum": "sha256:a1e916f139a05955b943cf183b020780cca9c399b02b8f5ec4354c9e5c1dff1a",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Server/x86_64/iso/Fedora-Server-45-1.4-x86_64-CHECKSUM",
+            "key": "fedora-45"
+          },
+          "label": "Fedora-S-dvd-x86_64-45"
+        },
+        "arm64": {
+          "urls": [
+            "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Server/aarch64/iso/Fedora-Server-netinst-aarch64-45-1.4.iso",
+            "https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/45/Server/aarch64/iso/Fedora-Server-netinst-aarch64-45-1.4.iso"
+          ],
+          "checksum": "sha256:311cb9fb35aa39b7df5768c0ccfef571a515d471e824af0d8cbe96de645ddfe8",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Server/aarch64/iso/Fedora-Server-45-1.4-aarch64-CHECKSUM",
+            "key": "fedora-45"
+          },
+          "label": "Fedora-S-dvd-aarch64-45"
+        }
+      },
+      "public": true,
+      "licensing": "Fedora's trademark guidelines allow a virtual image of unmodified Fedora under its name, with only the changes needed to run on the hypervisor: the box holds only Fedora's own packages (its guest tools included), says it isn't from or endorsed by the Fedora Project, and carries the attribution \"Fedora is a trademark of Red Hat, Inc.\""
+    },
+    "rocky-9": {
+      "description": "Rocky Linux 9, a minimal install from the official boot ISO (Anaconda, kickstart), with the vagrant user and the provider's guest tools. Unofficial.",
+      "family": "rocky",
+      "release": "9.9",
+      "upstream": {
+        "kind": "rocky",
+        "major": "9"
+      },
+      "bios_bootloader": "isolinux",
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://download.rockylinux.org/pub/rocky/9.9/isos/x86_64/Rocky-9.9-20261118.0-x86_64-boot.iso",
+            "https://dl.rockylinux.org/vault/rocky/9.9/isos/x86_64/Rocky-9.9-20261118.0-x86_64-boot.iso"
+          ],
+          "checksum": "sha256:2fda244142dcf746dcbfb476acd66f3ca757081edfa560f907c125142c47617c",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://download.rockylinux.org/pub/rocky/9.9/isos/x86_64/CHECKSUM",
+            "signature": "https://download.rockylinux.org/pub/rocky/9.9/isos/x86_64/CHECKSUM.asc",
+            "key": "rocky-9"
+          },
+          "label": "Rocky-9-9-x86_64-dvd"
+        },
+        "arm64": {
+          "urls": [
+            "https://download.rockylinux.org/pub/rocky/9.9/isos/aarch64/Rocky-9.9-20261118.0-aarch64-boot.iso",
+            "https://dl.rockylinux.org/vault/rocky/9.9/isos/aarch64/Rocky-9.9-20261118.0-aarch64-boot.iso"
+          ],
+          "checksum": "sha256:4f0bd148a7b9dad1c25f431125b6606afbf3b3f021ff379a5a6d3a9b7082cbd0",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://download.rockylinux.org/pub/rocky/9.9/isos/aarch64/CHECKSUM",
+            "signature": "https://download.rockylinux.org/pub/rocky/9.9/isos/aarch64/CHECKSUM.asc",
+            "key": "rocky-9"
+          },
+          "label": "Rocky-9-9-aarch64-dvd"
+        }
+      },
+      "isoloom_os": "rocky@9",
+      "public": false,
+      "licensing": "Rocky Linux is free software, but the RESF's trademark guidelines need its written permission to use the Rocky Linux name in a product name, and the VirtualBox box carries Oracle's Guest Additions, which aren't a Rocky package. Kept out of the public registry until the RESF agrees."
+    },
+    "rocky-10": {
+      "description": "Rocky Linux 10, a minimal install from the official boot ISO (Anaconda, kickstart), with the vagrant user and the provider's guest tools. Unofficial.",
+      "family": "rocky",
+      "release": "10.3",
+      "upstream": {
+        "kind": "rocky",
+        "major": "10"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://download.rockylinux.org/pub/rocky/10.3/isos/x86_64/Rocky-10.3-20261112.0-x86_64-boot.iso",
+            "https://dl.rockylinux.org/vault/rocky/10.3/isos/x86_64/Rocky-10.3-20261112.0-x86_64-boot.iso"
+          ],
+          "checksum": "sha256:3018fdb8c0a648dbf3e13798b9afadae4f739b79d817b05d20277cfcb2dd7ada",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://download.rockylinux.org/pub/rocky/10.3/isos/x86_64/CHECKSUM",
+            "signature": "https://download.rockylinux.org/pub/rocky/10.3/isos/x86_64/CHECKSUM.asc",
+            "key": "rocky-10"
+          },
+          "label": "Rocky-10-3-x86_64-dvd"
+        },
+        "arm64": {
+          "urls": [
+            "https://download.rockylinux.org/pub/rocky/10.3/isos/aarch64/Rocky-10.3-20261112.0-aarch64-boot.iso",
+            "https://dl.rockylinux.org/vault/rocky/10.3/isos/aarch64/Rocky-10.3-20261112.0-aarch64-boot.iso"
+          ],
+          "checksum": "sha256:3713f3f4a782c94ecd239c6f756cb18d8a9a287dbf4c5f44e6ad13c8e1b3af6e",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://download.rockylinux.org/pub/rocky/10.3/isos/aarch64/CHECKSUM",
+            "signature": "https://download.rockylinux.org/pub/rocky/10.3/isos/aarch64/CHECKSUM.asc",
+            "key": "rocky-10"
+          },
+          "label": "Rocky-10-3-aarch64-dvd"
+        }
+      },
+      "public": false,
+      "licensing": "Rocky Linux is free software, but the RESF's trademark guidelines need its written permission to use the Rocky Linux name in a product name, and the VirtualBox box carries Oracle's Guest Additions, which aren't a Rocky package. Kept out of the public registry until the RESF agrees."
+    },
+    "arch": {
+      "description": "Arch Linux, installed with pacstrap from the official monthly ISO, rolling: the vagrant user and the provider's guest tools from Arch's repositories. Unofficial: not Arch Linux as distributed.",
+      "family": "arch",
+      "release": "2026.12.01",
+      "upstream": {
+        "kind": "arch"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://geo.mirror.pkgbuild.com/iso/2026.12.01/archlinux-2026.12.01-x86_64.iso",
+            "https://archive.archlinux.org/iso/2026.12.01/archlinux-2026.12.01-x86_64.iso"
+          ],
+          "checksum": "sha256:f8afaefe7db7f33017f6b510526f565867b4482977c68e8b2d3b6471f274f468",
+          "verify": {
+            "method": "signed-iso",
+            "signature": "https://geo.mirror.pkgbuild.com/iso/2026.12.01/archlinux-2026.12.01-x86_64.iso.sig",
+            "key": "arch-pierre"
+          }
+        }
+      },
+      "public": false,
+      "licensing": "Arch Linux is free software, but its trademark policy lets a configured image use the name only as a \"Remix\", clearly labelled as not Arch Linux as distributed, and a name beginning with \"Arch\" needs permission. Kept out of the public registry until it is named as a Remix or Arch agrees."
     },
     "windows-server-2019": {
       "description": "Windows Server 2019 Standard Evaluation (Desktop Experience), from Microsoft's evaluation ISO: WinRM over HTTP for the vagrant user, the provider's guest tools. The evaluation runs 180 days from the box's first boot.",

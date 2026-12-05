@@ -31,7 +31,7 @@ echo "synced from the host" >"$dir/marker"
 # folders need its Guest Additions, the others copy it with rsync.
 case "$provider" in
   libvirt | qemu) tools="qemu-guest-agent" sync=rsync ;;
-  virtualbox) tools="vboxadd-service virtualbox-guest-utils virtualbox-guest-additions" sync=virtualbox ;;
+  virtualbox) tools="vboxadd-service vboxservice virtualbox-guest-utils virtualbox-guest-additions" sync=virtualbox ;;
   *) echo "try.sh: no check for provider $provider" >&2; exit 1 ;;
 esac
 
@@ -77,7 +77,7 @@ running() {
 echo "      \$PRETTY_NAME, kernel \$(uname -r), \$(uname -m)"
 check "passwordless sudo" "sudo -n true"
 check "eth0 has an address from DHCP" "ip -4 -o addr show dev eth0 | grep -q inet"
-check "a resolver answers" "getent hosts deb.debian.org || getent hosts dl-cdn.alpinelinux.org"
+check "a resolver answers" "getent hosts deb.debian.org || getent hosts dl-cdn.alpinelinux.org || getent hosts fedoraproject.org"
 check "Vagrant's insecure key was replaced" "! grep -q 'vagrant insecure public key' ~/.ssh/authorized_keys"
 check "SSH host keys made on this VM" "test -s /etc/ssh/ssh_host_ed25519_key"
 # systemd makes a machine ID at first boot (the box ships an empty one); OpenRC has none.

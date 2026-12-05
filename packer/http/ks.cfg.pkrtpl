@@ -1,0 +1,35 @@
+# Anaconda's answers (Fedora, Rocky): a minimal install on the whole first disk from the
+# distribution's mirrors, the vagrant user (password vagrant, in wheel), SSH, DHCP on eth0
+# (net.ifnames=0 names the first NIC so on every hypervisor), then a reboot into the system.
+text
+lang en_US.UTF-8
+keyboard us
+timezone UTC --utc
+
+url --mirrorlist="${mirrorlist}"
+%{ for name, list in repos ~}
+repo --name=${name} --mirrorlist="${list}"
+%{ endfor ~}
+
+network --bootproto=dhcp --device=eth0 --onboot=yes --activate --hostname=vagrant
+firewall --disabled
+selinux --enforcing
+firstboot --disabled
+rootpw --lock
+user --name=vagrant --groups=wheel --password=vagrant --plaintext
+
+zerombr
+clearpart --all --initlabel
+autopart --type=plain --nohome --noswap
+bootloader --timeout=1 --append="net.ifnames=0 biosdevname=0"
+
+services --enabled=sshd
+reboot --eject
+
+%packages --exclude-weakdeps
+@core
+openssh-server
+sudo
+curl
+rsync
+%end

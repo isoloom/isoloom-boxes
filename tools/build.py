@@ -81,6 +81,11 @@ def var_file(m: dict, name: str, provider: str, arch: str, output: Path) -> dict
         "iso_checksum": media["checksum"],
         "output_dir": str(output),
     }
+    if b["family"] in mf.ANACONDA:
+        up = b["upstream"]
+        v["os_version"] = up.get("release") or up["major"]
+        v["iso_label"] = media["label"]
+        v["bios_bootloader"] = b.get("bios_bootloader", "grub")
     if b["family"] == "windows":
         v["windows_image"] = b["windows"].get("image", "")
         v["windows_guest"] = b["windows"]["guest"]

@@ -11,6 +11,9 @@ signed checksums, by the Packer templates in this repository.
 | `isoloom/debian-13` | Debian 13 netinst ISO | amd64, arm64 | yes |
 | `isoloom/alpine-3.24`, `isoloom/alpine-3.25` | Alpine virt ISO | amd64, arm64 | yes |
 | `isoloom/kali` | Kali netinst ISO, `kali-linux-headless` | amd64, arm64 | yes |
+| `isoloom/fedora-45` | Fedora Server netinst ISO, kickstart | amd64, arm64 | yes |
+| `isoloom/rocky-9`, `isoloom/rocky-10` | Rocky Linux boot ISO, kickstart | amd64, arm64 | no: the RESF's trademark terms |
+| `isoloom/arch` | Arch Linux ISO, pacstrap (rolling) | amd64 | no: Arch's trademark terms |
 | `isoloom/ubuntu-24.04` | Ubuntu Server live ISO | amd64, arm64 | no: Canonical's terms |
 | `isoloom/windows-server-2019`, `-2022`, `-2025` | Microsoft's evaluation ISOs, Standard with the desktop | amd64 | no: evaluation licence |
 | `isoloom/windows-server-2022-core`, `-2025-core` | Microsoft's evaluation ISOs, Standard without it (Server Core) | amd64 | no: evaluation licence |
