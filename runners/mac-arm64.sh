@@ -73,12 +73,16 @@ chmod +a "user:$ACCOUNT deny list,search,readattr,readextattr,readsecurity" "$OW
 mkdir -p "$(dirname "$GATE")"
 install -o root -g wheel -m 755 "$HERE/gate.sh" "$GATE"
 
-# 3b. The build tools, from Homebrew, installed as you (Homebrew refuses root).
+# 3b. The build tools, from Homebrew, installed as you (Homebrew refuses root). An app already
+#     there, installed some other way, is kept: Homebrew would refuse to replace it.
 as_owner brew install qemu xorriso python@3.13
-as_owner brew install --cask utm
+# cask <cask> <what shows it is installed>
+cask() { [ -e "$2" ] || as_owner brew install --cask "$1"; }
+cask utm /Applications/UTM.app
 # Vagrant, for the try workflow (its plugins are installed by the jobs, for the runner's account),
 # and the VMware Utility vagrant-vmware-desktop talks to.
-as_owner brew install --cask hashicorp/tap/hashicorp-vagrant vagrant-vmware-utility
+cask hashicorp/tap/hashicorp-vagrant /usr/local/bin/vagrant
+cask vagrant-vmware-utility /opt/vagrant-vmware-desktop
 
 # 4. The runner, checked against its SHA-256.
 if [ ! -x "$DIR/run.sh" ]; then
