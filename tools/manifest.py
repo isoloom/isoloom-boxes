@@ -16,6 +16,8 @@ MANIFEST = ROOT / "manifest.json"
 PROVIDERS = ("libvirt", "virtualbox", "vmware_desktop", "hyperv", "utm", "parallels")
 ARCHES = ("amd64", "arm64")
 FAMILIES = ("debian", "kali", "ubuntu", "alpine", "windows")
+# Picks each hypervisor's guest OS type (packer/locals.pkr.hcl).
+WINDOWS_GUESTS = ("server-2019", "server-2022", "server-2025", "11")
 VERIFY_METHODS = ("signed-sums", "signed-iso", "pinned")
 CHECKSUM = re.compile(r"^(sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128})$")
 BOX_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
@@ -120,10 +122,12 @@ def _check_box(where: str, name: str, b: dict) -> list[str]:
         for p in b.get("providers", PROVIDERS)
         if p not in PROVIDERS
     ]
-    if b.get("family") == "windows" and not isinstance(
-        b.get("windows", {}).get("image_index"), int
-    ):
-        problems.append(f"{where}.windows.image_index: the install.wim image to install")
+    if b.get("family") == "windows":
+        w = b.get("windows", {})
+        if w.get("guest") not in WINDOWS_GUESTS:
+            problems.append(f"{where}.windows.guest: one of {WINDOWS_GUESTS}")
+        if not isinstance(w.get("image", ""), str):
+            problems.append(f"{where}.windows.image: the install.wim image's name")
     if not b.get("media"):
         problems.append(f"{where}.media: at least one architecture")
     return problems

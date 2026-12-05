@@ -82,7 +82,7 @@ def var_file(m: dict, name: str, provider: str, arch: str, output: Path) -> dict
         "output_dir": str(output),
     }
     if b["family"] == "windows":
-        v["windows_image_index"] = b["windows"]["image_index"]
+        v["windows_image"] = b["windows"].get("image", "")
         v["windows_guest"] = b["windows"]["guest"]
     if provider == "libvirt":
         v["qemu_accelerator"] = accelerator(arch)

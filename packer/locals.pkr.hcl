@@ -29,8 +29,8 @@ locals {
 
   cd_content = local.windows ? {
     "autounattend.xml" = templatefile("${path.root}/windows/autounattend.xml.pkrtpl", {
-      image_index = var.windows_image_index
-      windows_11  = var.windows_guest == "11"
+      image      = var.windows_image
+      windows_11 = var.windows_guest == "11"
     })
     "setup.ps1" = file("${path.root}/windows/setup.ps1")
   } : {}
@@ -60,8 +60,8 @@ locals {
   shutdown_command = local.windows ? "shutdown /s /t 5 /f /d p:4:1 /c \"Packer shutdown\"" : "sudo poweroff"
 
   guest = {
-    virtualbox = local.windows ? lookup({ "server-2019" = "Windows2019_64", "server-2022" = "Windows2022_64" }, var.windows_guest, "Windows10_64") : lookup({ debian = "Debian_64", kali = "Debian_64", ubuntu = "Ubuntu_64" }, var.family, "Linux26_64")
-    vmware     = local.windows ? lookup({ "server-2019" = "windows2019srv-64", "server-2022" = "windows2019srvnext-64" }, var.windows_guest, "windows9-64") : (local.arm ? "arm-other6xlinux-64" : "other6xlinux-64")
+    virtualbox = local.windows ? lookup({ "server-2019" = "Windows2019_64", "server-2022" = "Windows2022_64", "server-2025" = "Windows2025_64", "11" = "Windows11_64" }, var.windows_guest, "Windows10_64") : lookup({ debian = "Debian_64", kali = "Debian_64", ubuntu = "Ubuntu_64" }, var.family, "Linux26_64")
+    vmware     = local.windows ? lookup({ "server-2019" = "windows2019srv-64", "server-2022" = "windows2019srvnext-64", "server-2025" = "windows2022srvnext-64", "11" = "windows11-64" }, var.windows_guest, "windows9-64") : (local.arm ? "arm-other6xlinux-64" : "other6xlinux-64")
     parallels  = lookup({ debian = "debian", kali = "debian", ubuntu = "ubuntu", windows = "win-2019" }, var.family, "linux")
   }
 

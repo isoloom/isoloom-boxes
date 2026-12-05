@@ -304,7 +304,7 @@
       "family": "windows",
       "release": "17763.3650",
       "windows": {
-        "image_index": 2,
+        "image": "Windows Server 2019 SERVERSTANDARD",
         "guest": "server-2019"
       },
       "providers": [
@@ -335,7 +335,7 @@
       "family": "windows",
       "release": "20348.169",
       "windows": {
-        "image_index": 2,
+        "image": "Windows Server 2022 SERVERSTANDARD",
         "guest": "server-2022"
       },
       "providers": [
@@ -361,12 +361,102 @@
       "public": false,
       "licensing": "Microsoft's evaluation licence lets you install and test the software; it doesn't let you publish it for others to download. Built for private use only (a store that isn't public), never published to the public registry."
     },
+    "windows-server-2022-core": {
+      "description": "Windows Server 2022 Standard Evaluation Core (no desktop), from Microsoft's evaluation ISO: WinRM over HTTP for the vagrant user, the provider's guest tools. The evaluation runs 180 days from the box's first boot.",
+      "family": "windows",
+      "release": "20348.169",
+      "windows": {
+        "image": "Windows Server 2022 SERVERSTANDARDCORE",
+        "guest": "server-2022"
+      },
+      "providers": [
+        "libvirt",
+        "virtualbox",
+        "vmware_desktop",
+        "hyperv"
+      ],
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://software-static.download.prss.microsoft.com/sg/download/888969d5-f34g-4e03-ac9d-1f9786c66749/SERVER_EVAL_x64FRE_en-us.iso"
+          ],
+          "size": 5044094976,
+          "checksum": "sha256:3e4fa6d8507b554856fc9ca6079cc402df11a8b79344871669f0251535255325",
+          "verify": {
+            "method": "pinned",
+            "why": "Microsoft publishes no checksum or signature for its evaluation ISOs: tools/media.py pin --hash downloads it once and pins its SHA-256, which every build then checks"
+          }
+        }
+      },
+      "public": false,
+      "licensing": "Microsoft's evaluation licence lets you install and test the software; it doesn't let you publish it for others to download. Built for private use only (a store that isn't public), never published to the public registry."
+    },
+    "windows-server-2025": {
+      "description": "Windows Server 2025 Standard Evaluation (Desktop Experience), from Microsoft's evaluation ISO: WinRM over HTTP for the vagrant user, the provider's guest tools. The evaluation runs 180 days from the box's first boot.",
+      "family": "windows",
+      "release": "26100.1742",
+      "windows": {
+        "image": "Windows Server 2025 SERVERSTANDARD",
+        "guest": "server-2025"
+      },
+      "providers": [
+        "libvirt",
+        "virtualbox",
+        "vmware_desktop",
+        "hyperv"
+      ],
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26100.1742.240906-0331.ge_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"
+          ],
+          "size": 6014152704,
+          "checksum": "sha256:d0ef4502e350e3c6c53c15b1b3020d38a5ded011bf04998e950720ac8579b23d",
+          "verify": {
+            "method": "pinned",
+            "why": "Microsoft publishes no checksum or signature for its evaluation ISOs: tools/media.py pin --hash downloads it once and pins its SHA-256, which every build then checks"
+          }
+        }
+      },
+      "isoloom_os": "windows-server@2025",
+      "public": false,
+      "licensing": "Microsoft's evaluation licence lets you install and test the software; it doesn't let you publish it for others to download. Built for private use only (a store that isn't public), never published to the public registry."
+    },
+    "windows-server-2025-core": {
+      "description": "Windows Server 2025 Standard Evaluation Core (no desktop), from Microsoft's evaluation ISO: WinRM over HTTP for the vagrant user, the provider's guest tools. The evaluation runs 180 days from the box's first boot.",
+      "family": "windows",
+      "release": "26100.1742",
+      "windows": {
+        "image": "Windows Server 2025 SERVERSTANDARDCORE",
+        "guest": "server-2025"
+      },
+      "providers": [
+        "libvirt",
+        "virtualbox",
+        "vmware_desktop",
+        "hyperv"
+      ],
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26100.1742.240906-0331.ge_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"
+          ],
+          "size": 6014152704,
+          "checksum": "sha256:d0ef4502e350e3c6c53c15b1b3020d38a5ded011bf04998e950720ac8579b23d",
+          "verify": {
+            "method": "pinned",
+            "why": "Microsoft publishes no checksum or signature for its evaluation ISOs: tools/media.py pin --hash downloads it once and pins its SHA-256, which every build then checks"
+          }
+        }
+      },
+      "public": false,
+      "licensing": "Microsoft's evaluation licence lets you install and test the software; it doesn't let you publish it for others to download. Built for private use only (a store that isn't public), never published to the public registry."
+    },
     "windows-11": {
       "description": "Windows 11 Enterprise Evaluation (25H2), from Microsoft's evaluation ISO: WinRM over HTTP for the vagrant user, the provider's guest tools. The evaluation runs 90 days from the box's first boot.",
       "family": "windows",
       "release": "26200.6584",
       "windows": {
-        "image_index": 1,
         "guest": "11"
       },
       "providers": [
