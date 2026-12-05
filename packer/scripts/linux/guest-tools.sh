@@ -9,6 +9,18 @@ apt_install() {
   apt-get install -y -qq --no-install-recommends "$@"
 }
 
+# The VirtualBox modules a box needs (shared folders): an installer's exit status doesn't say
+# whether it built them.
+require_vbox_modules() {
+  for module in vboxguest vboxsf; do
+    modinfo -k "$(uname -r)" "$module" >/dev/null 2>&1 || {
+      echo "no $module module for $(uname -r):" >&2
+      cat /var/log/vboxadd-setup.log >&2 2>/dev/null || true
+      exit 1
+    }
+  done
+}
+
 case "$FAMILY:$PACKER_BUILDER_TYPE" in
   alpine:qemu|alpine:utm-iso)
     apk add --no-cache qemu-guest-agent
@@ -47,6 +59,13 @@ case "$FAMILY:$PACKER_BUILDER_TYPE" in
       apt_install hyperv-daemons
     fi
     ;;
+  kali:virtualbox-iso)
+    # Kali's installer already put in its own Guest Additions packages (kept up to date with
+    # Kali), on the kernel's own modules: Oracle's installer would only replace them.
+    apt_install virtualbox-guest-utils
+    rm -f /tmp/VBoxGuestAdditions.iso
+    require_vbox_modules
+    ;;
   *:virtualbox-iso)
     apt_install build-essential dkms bzip2 "linux-headers-$(uname -r)"
     mkdir -p /mnt/vbox
@@ -55,17 +74,9 @@ case "$FAMILY:$PACKER_BUILDER_TYPE" in
     sh /mnt/vbox/VBoxLinuxAdditions.run --nox11 || [ $? -eq 2 ]
     umount /mnt/vbox
     rm -f /tmp/VBoxGuestAdditions.iso
-    # Its exit status says nothing of the modules it failed to build: a box without them has
-    # no shared folders, so refuse it here. Its graphics module (vboxvideo) may not build
-    # against a distribution's kernel (Debian 13's, with VirtualBox 7.1 and 7.2): it isn't
-    # needed, the kernel has its own vboxvideo driver.
-    for module in vboxguest vboxsf; do
-      modinfo -k "$(uname -r)" "$module" >/dev/null 2>&1 || {
-        echo "Guest Additions built no $module module for $(uname -r):" >&2
-        cat /var/log/vboxadd-setup.log >&2 || true
-        exit 1
-      }
-    done
+    # Its graphics module (vboxvideo) may not build against a distribution's kernel (Debian
+    # 13's, with VirtualBox 7.1 and 7.2): no box needs it, the kernel has its own driver.
+    require_vbox_modules
     ;;
   *:parallels-iso)
     apt_install build-essential dkms "linux-headers-$(uname -r)"

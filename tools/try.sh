@@ -1,7 +1,8 @@
 #!/bin/bash
 # Boots a published box the way its users do, from the registry's metadata.json, and checks it:
 # SSH with Vagrant's key swapped for a fresh one, passwordless sudo, DHCP on eth0, host keys and
-# a machine ID of its own, the provider's guest tools, and a synced folder. Then destroys it.
+# (under systemd) a machine ID of its own, the provider's guest tools, and a synced folder.
+# Then destroys it.
 #
 #   tools/try.sh BOX_URL PROVIDER [ARCH]
 #   tools/try.sh https://boxes.isoloom.org/isoloom/debian-13/metadata.json virtualbox
@@ -25,12 +26,12 @@ cleanup() {
 trap cleanup EXIT
 echo "synced from the host" >"$dir/marker"
 
-# The guest tools each provider's build installs, and how the folder is synced: VirtualBox's
-# shared folders need its Guest Additions, the others copy it with rsync.
+# The guest tools each provider's build runs (any one of these services: Oracle's Guest
+# Additions or a distribution's package), and how the folder is synced: VirtualBox's shared
+# folders need its Guest Additions, the others copy it with rsync.
 case "$provider" in
-  libvirt) tools=qemu-guest-agent sync=rsync ;;
-  qemu) tools=qemu-guest-agent sync=rsync ;;
-  virtualbox) tools=vboxadd-service sync=virtualbox ;;
+  libvirt | qemu) tools="qemu-guest-agent" sync=rsync ;;
+  virtualbox) tools="vboxadd-service virtualbox-guest-utils virtualbox-guest-additions" sync=virtualbox ;;
   *) echo "try.sh: no check for provider $provider" >&2; exit 1 ;;
 esac
 
@@ -64,6 +65,14 @@ vagrant up --provider="$provider"
 vagrant ssh -c "bash -s" <<EOF
 set -euo pipefail
 check() { if eval "\$2" >/dev/null 2>&1; then echo "ok    \$1"; else echo "FAIL  \$1"; exit 1; fi; }
+# A service runs, under systemd or OpenRC (Alpine).
+running() {
+  for s in "\$@"; do
+    if command -v systemctl >/dev/null; then systemctl is-active --quiet "\$s" && return 0
+    else sudo -n rc-service "\$s" status >/dev/null 2>&1 && return 0; fi
+  done
+  return 1
+}
 . /etc/os-release
 echo "      \$PRETTY_NAME, kernel \$(uname -r), \$(uname -m)"
 check "passwordless sudo" "sudo -n true"
@@ -71,8 +80,9 @@ check "eth0 has an address from DHCP" "ip -4 -o addr show dev eth0 | grep -q ine
 check "a resolver answers" "getent hosts deb.debian.org || getent hosts dl-cdn.alpinelinux.org"
 check "Vagrant's insecure key was replaced" "! grep -q 'vagrant insecure public key' ~/.ssh/authorized_keys"
 check "SSH host keys made on this VM" "test -s /etc/ssh/ssh_host_ed25519_key"
-check "a machine ID of its own" "test -s /etc/machine-id"
-check "guest tools ($tools) running" "systemctl is-active --quiet $tools || rc-service $tools status"
+# systemd makes a machine ID at first boot (the box ships an empty one); OpenRC has none.
+check "a machine ID of its own" "! command -v systemctl || test -s /etc/machine-id"
+check "guest tools running (one of: $tools)" "running $tools"
 check "the synced folder ($sync)" "grep -qx 'synced from the host' /vagrant/marker"
 EOF
 echo "$name ($provider/$arch): every check passed"
