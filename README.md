@@ -81,6 +81,10 @@ one), and old versions stay listed until someone retires them:
 tools/publish.py retire debian-13 202612.4.0 --store s3://<bucket> --base-url https://<registry> [--delete-files]
 ```
 
+or from GitHub Actions, with the repository's R2 credentials: Actions, retire, Run workflow
+(box, version, and whether to delete its files too). A retired version's files stay served to
+anyone with their URL unless they are deleted.
+
 Each version's description names the upstream release it was built from (`13.8.0`).
 
 ## How a box is made
