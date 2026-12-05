@@ -1,6 +1,7 @@
 # Retire one published version of a box, by hand: it leaves the box's metadata.json (Vagrant no
 # longer offers it) and index.json. Its box files stay in the bucket, still served to anyone who
-# has their URL, unless delete_files is set: then they are deleted, which can't be undone.
+# has their URL, unless delete_files is set: then they are deleted, which can't be undone. For a
+# version retired earlier, delete_files deletes its files, still in the bucket.
 name: retire
 
 on:

@@ -270,6 +270,18 @@ class FolderRegistry(unittest.TestCase):
         self.assertEqual(self.versions(), ["202612.4.0"])
         self.assertFalse((self.box_dir / "202611.1.0" / "libvirt-amd64.box").exists())
 
+    def test_the_files_of_a_version_retired_earlier_can_be_deleted_later(self):
+        self.release(self.upload("202611.1.0"))
+        self.release(self.upload("202612.4.0"))
+        retire = ("retire", "debian-13", "202611.1.0", *self.target())
+        self.assertEqual(self.run_tool(*retire)[0], 0)
+        self.assertTrue((self.box_dir / "202611.1.0" / "libvirt-amd64.box").exists())
+        code, out, err = self.run_tool(*retire, "--delete-files")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.versions(), ["202612.4.0"])
+        self.assertFalse((self.box_dir / "202611.1.0" / "libvirt-amd64.box").exists())
+        self.assertEqual(self.run_tool(*retire, "--delete-files")[0], 1)
+
     def test_a_fragment_whose_file_isnt_served_is_left_out(self):
         frag = self.upload("202612.4.0")
         (self.box_dir / "202612.4.0" / "libvirt-amd64.box").unlink()

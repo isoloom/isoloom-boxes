@@ -468,6 +468,8 @@ def cmd_release(a, m) -> int:
 
 
 def cmd_retire(a, m) -> int:
+    """Drops a version from its box's metadata.json and index.json. With --delete-files, also
+    deletes its box files: for a version retired earlier, that is all it does."""
     store = store_for(a.store)
     name = mf.full_name(m, a.box)
     key = f"{name}/metadata.json"
@@ -475,16 +477,18 @@ def cmd_retire(a, m) -> int:
     if not raw:
         raise PublishError(f"{key} isn't in the store")
     meta = json.loads(raw)
-    gone = [v for v in meta["versions"] if v["version"] == a.version]
-    if not gone:
-        raise PublishError(f"{name} has no version {a.version}")
-    meta["versions"] = [v for v in meta["versions"] if v["version"] != a.version]
-    store.put_bytes(key, json_bytes(meta), "application/json", JSON_CACHE)
-    if a.delete_files:
-        for p in gone[0]["providers"]:
-            store.delete(f"{name}/{a.version}/{p['name']}-{p['architecture']}.box")
-    write_index(store, a.base_url, m)
-    print(f"{name} {a.version} retired" + (" and its files deleted" if a.delete_files else ""))
+    listed = any(v["version"] == a.version for v in meta["versions"])
+    files = store.keys(f"{name}/{a.version}/") if a.delete_files else []
+    if not listed and not files:
+        raise PublishError(f"{name} has no version {a.version}, listed or stored")
+    if listed:
+        meta["versions"] = [v for v in meta["versions"] if v["version"] != a.version]
+        store.put_bytes(key, json_bytes(meta), "application/json", JSON_CACHE)
+        write_index(store, a.base_url, m)
+        print(f"{name} {a.version} retired")
+    for f in files:
+        store.delete(f)
+        print(f"deleted {f}")
     return 0
 
 
