@@ -105,7 +105,7 @@
         <SynchronousCommand wcm:action="add">
           <Order>1</Order>
           <Description>Open WinRM for Packer and Vagrant (setup.ps1, on the answers' CD)</Description>
-          <CommandLine>cmd.exe /c for %d in (D E F G H I) do @if exist %d:\setup.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %d:\setup.ps1</CommandLine>
+          <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root setup.ps1 } | Where-Object { Test-Path $_ } | Select-Object -First 1 | ForEach-Object { &amp; $_ }"
           <RequiresUserInput>false</RequiresUserInput>
         </SynchronousCommand>
       </FirstLogonCommands>

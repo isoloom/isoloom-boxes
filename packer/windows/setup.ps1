@@ -2,9 +2,17 @@
 # WinRM over HTTP with basic authentication, as Vagrant's Windows boxes answer. WinRM opens last,
 # so Packer connects only once the rest is done; nothing before it may stop it from opening (a
 # network still being identified, or none), since Packer would then wait for hours. Its log is
-# C:\Windows\Temp\setup.log.
+# C:\Windows\Temp\setup.log. A failure stays on the screen, where the build's screenshots show it.
 $ErrorActionPreference = "Stop"
+# The screen stays on first, so the screenshots see what follows.
+powercfg /change monitor-timeout-ac 0
 Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
+trap {
+  Write-Host "setup.ps1 failed: $_" -ForegroundColor Red
+  Write-Host $_.ScriptStackTrace -ForegroundColor Red
+  Stop-Transcript | Out-Null
+  Start-Sleep -Seconds 86400
+}
 
 # The vagrant password never expires; no complexity rule stops "vagrant" being set again.
 Set-LocalUser -Name vagrant -PasswordNeverExpires $true
@@ -18,7 +26,6 @@ New-ItemProperty -Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\
 
 # No hibernation file, no sleep, no screen lock.
 powercfg /hibernate off
-powercfg /change monitor-timeout-ac 0
 powercfg /change standby-timeout-ac 0
 
 # No prompt asking whether to be found on a new network.
