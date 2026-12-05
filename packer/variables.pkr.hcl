@@ -8,11 +8,29 @@ variable "box" {
 
 variable "family" {
   type        = string
-  description = "How the OS installs: debian, kali, ubuntu, alpine or windows."
+  description = "How the OS installs: debian, kali, ubuntu, alpine, fedora, rocky, arch or windows."
   validation {
-    condition     = contains(["debian", "kali", "ubuntu", "alpine", "windows"], var.family)
-    error_message = "The family is one of debian, kali, ubuntu, alpine, windows."
+    condition     = contains(["debian", "kali", "ubuntu", "alpine", "fedora", "rocky", "arch", "windows"], var.family)
+    error_message = "The family is one of debian, kali, ubuntu, alpine, fedora, rocky, arch, windows."
   }
+}
+
+variable "os_version" {
+  type        = string
+  default     = ""
+  description = "Fedora's release (45) or Rocky's major version (10): the mirrors Anaconda installs from."
+}
+
+variable "iso_label" {
+  type        = string
+  default     = ""
+  description = "The ISO's volume label, by which Anaconda (Fedora, Rocky) finds its own files."
+}
+
+variable "bios_bootloader" {
+  type        = string
+  default     = "grub"
+  description = "What boots the amd64 ISO on BIOS: grub, or isolinux (Rocky 9)."
 }
 
 variable "arch" {

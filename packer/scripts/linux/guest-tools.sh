@@ -9,6 +9,27 @@ apt_install() {
   apt-get install -y -qq --no-install-recommends "$@"
 }
 
+# The distribution's package manager: apt (Debian, Kali, Ubuntu), dnf (Fedora, Rocky), pacman
+# (Arch, from the package lists pacstrap synced: no -y, so nothing is upgraded under the running
+# kernel).
+pkg_install() {
+  case "$FAMILY" in
+    fedora|rocky) dnf -y -q install "$@" ;;
+    arch) pacman -S --noconfirm --needed --noprogressbar "$@" ;;
+    *) apt_install "$@" ;;
+  esac
+}
+
+# What a guest-tools installer that compiles kernel modules (Oracle's, Parallels') needs.
+kernel_build_deps() {
+  case "$FAMILY" in
+    fedora|rocky)
+      pkg_install gcc make perl bzip2 tar elfutils-libelf-devel "kernel-devel-$(uname -r)" kernel-headers ;;
+    arch) pkg_install base-devel linux-headers ;;
+    *) apt_install build-essential dkms bzip2 "linux-headers-$(uname -r)" ;;
+  esac
+}
+
 # The VirtualBox modules a box needs (shared folders): an installer's exit status doesn't say
 # whether it built them.
 require_vbox_modules() {
@@ -44,20 +65,37 @@ case "$FAMILY:$PACKER_BUILDER_TYPE" in
     ;;
 
   *:qemu)
-    apt_install qemu-guest-agent
+    pkg_install qemu-guest-agent
     ;;
   *:utm-iso)
-    apt_install qemu-guest-agent spice-vdagent
+    pkg_install qemu-guest-agent spice-vdagent
     ;;
   *:vmware-iso)
-    apt_install open-vm-tools
+    pkg_install open-vm-tools
+    if [ "$FAMILY" = arch ]; then systemctl enable vmtoolsd; fi
+    ;;
+  ubuntu:hyperv-iso)
+    apt_install linux-cloud-tools-virtual linux-tools-virtual
+    ;;
+  arch:hyperv-iso)
+    pkg_install hyperv
+    systemctl enable hv_kvp_daemon hv_vss_daemon
     ;;
   *:hyperv-iso)
-    if [ "$FAMILY" = ubuntu ]; then
-      apt_install linux-cloud-tools-virtual linux-tools-virtual
-    else
-      apt_install hyperv-daemons
-    fi
+    pkg_install hyperv-daemons
+    ;;
+  fedora:virtualbox-iso)
+    # Fedora's kernel has the Guest Additions' modules (vboxguest, vboxsf): its package brings
+    # the services; Oracle's installer would only replace them, and isn't a Fedora package.
+    pkg_install virtualbox-guest-additions
+    rm -f /tmp/VBoxGuestAdditions.iso
+    require_vbox_modules
+    ;;
+  arch:virtualbox-iso)
+    pkg_install virtualbox-guest-utils-nox
+    systemctl enable vboxservice
+    rm -f /tmp/VBoxGuestAdditions.iso
+    require_vbox_modules
     ;;
   kali:virtualbox-iso)
     # Kali's installer already put in its own Guest Additions packages (kept up to date with
@@ -67,7 +105,7 @@ case "$FAMILY:$PACKER_BUILDER_TYPE" in
     require_vbox_modules
     ;;
   *:virtualbox-iso)
-    apt_install build-essential dkms bzip2 "linux-headers-$(uname -r)"
+    kernel_build_deps
     mkdir -p /mnt/vbox
     mount -o loop,ro /tmp/VBoxGuestAdditions.iso /mnt/vbox
     # The installer exits 2 when it can't load the modules before a reboot: they load then.
@@ -79,7 +117,7 @@ case "$FAMILY:$PACKER_BUILDER_TYPE" in
     require_vbox_modules
     ;;
   *:parallels-iso)
-    apt_install build-essential dkms "linux-headers-$(uname -r)"
+    kernel_build_deps
     mkdir -p /mnt/prl
     mount -o loop,ro /tmp/prl-tools.iso /mnt/prl
     /mnt/prl/install --install-unattended-with-deps

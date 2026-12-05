@@ -15,7 +15,11 @@ MANIFEST = ROOT / "manifest.json"
 
 PROVIDERS = ("libvirt", "virtualbox", "vmware_desktop", "hyperv", "utm", "parallels")
 ARCHES = ("amd64", "arm64")
-FAMILIES = ("debian", "kali", "ubuntu", "alpine", "windows")
+FAMILIES = ("debian", "kali", "ubuntu", "alpine", "fedora", "rocky", "arch", "windows")
+# Installed by Anaconda, which finds its own files on the ISO by its volume label.
+ANACONDA = ("fedora", "rocky")
+# What boots an amd64 ISO on BIOS: GRUB, or (Rocky 9) isolinux.
+BIOS_BOOTLOADERS = ("grub", "isolinux")
 # Picks each hypervisor's guest OS type (packer/locals.pkr.hcl).
 WINDOWS_GUESTS = ("server-2019", "server-2022", "server-2025", "11")
 VERIFY_METHODS = ("signed-sums", "signed-iso", "pinned")
@@ -128,6 +132,14 @@ def _check_box(where: str, name: str, b: dict) -> list[str]:
             problems.append(f"{where}.windows.guest: one of {WINDOWS_GUESTS}")
         if not isinstance(w.get("image", ""), str):
             problems.append(f"{where}.windows.image: the install.wim image's name")
+    if b.get("family") in ANACONDA:
+        problems += [
+            f"{where}.media.{arch}.label: the ISO's volume label (tools/media.py pin reads it)"
+            for arch, md in b.get("media", {}).items()
+            if not md.get("label")
+        ]
+    if b.get("bios_bootloader", "grub") not in BIOS_BOOTLOADERS:
+        problems.append(f"{where}.bios_bootloader: one of {BIOS_BOOTLOADERS}")
     if not b.get("media"):
         problems.append(f"{where}.media: at least one architecture")
     return problems
@@ -148,11 +160,12 @@ def _check_media(where: str, arch: str, md: dict, keys: dict) -> list[str]:
     method = v.get("method")
     if method not in VERIFY_METHODS:
         problems.append(f"{where}.verify.method: one of {VERIFY_METHODS}")
-    if method in ("signed-sums", "signed-iso"):
-        if v.get("key") not in keys:
-            problems.append(f"{where}.verify.key: one of keys ({', '.join(keys)})")
-        if not str(v.get("signature", "")).startswith("https://"):
-            problems.append(f"{where}.verify.signature: an https URL")
+    if method in ("signed-sums", "signed-iso") and v.get("key") not in keys:
+        problems.append(f"{where}.verify.key: one of keys ({', '.join(keys)})")
+    # signed-sums without a signature: the checksum file is signed inline (Fedora's).
+    detached = method == "signed-iso" or (method == "signed-sums" and "signature" in v)
+    if detached and not str(v.get("signature", "")).startswith("https://"):
+        problems.append(f"{where}.verify.signature: an https URL (none: signed inline)")
     if method == "signed-sums" and not str(v.get("sums", "")).startswith("https://"):
         problems.append(f"{where}.verify.sums: an https URL")
     if method == "pinned" and not v.get("why"):

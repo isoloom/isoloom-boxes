@@ -6,7 +6,8 @@
 Writes <output>/<box>/<provider>-<arch>.box (default output: ./output) and prints its path.
 The ISO's checksum comes from manifest.json, so Packer refuses media that isn't what upstream
 signed. QEMU's accelerator and arm64 UEFI firmware are found on the host (override with
-QEMU_ACCELERATOR, EFI_FIRMWARE_CODE, EFI_FIRMWARE_VARS).
+QEMU_ACCELERATOR, EFI_FIRMWARE_CODE, EFI_FIRMWARE_VARS); Hyper-V's virtual switch is "Default
+Switch" (override with HYPERV_SWITCH).
 """
 
 from __future__ import annotations
@@ -81,9 +82,16 @@ def var_file(m: dict, name: str, provider: str, arch: str, output: Path) -> dict
         "iso_checksum": media["checksum"],
         "output_dir": str(output),
     }
+    if b["family"] in mf.ANACONDA:
+        up = b["upstream"]
+        v["os_version"] = up.get("release") or up["major"]
+        v["iso_label"] = media["label"]
+        v["bios_bootloader"] = b.get("bios_bootloader", "grub")
     if b["family"] == "windows":
         v["windows_image"] = b["windows"].get("image", "")
         v["windows_guest"] = b["windows"]["guest"]
+    if provider == "hyperv" and os.environ.get("HYPERV_SWITCH"):
+        v["hyperv_switch"] = os.environ["HYPERV_SWITCH"]
     if provider == "libvirt":
         v["qemu_accelerator"] = accelerator(arch)
         if arch == "arm64":

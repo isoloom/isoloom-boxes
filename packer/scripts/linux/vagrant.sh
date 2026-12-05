@@ -63,6 +63,18 @@ EOF
       echo 'datasource_list: [ NoCloud, ConfigDrive, None ]' > /etc/cloud/cloud.cfg.d/90-isoloom-boxes.cfg
     fi
     ;;
+  fedora|rocky|arch)
+    # sshd makes missing host keys at its start (sshd-keygen, sshdgenkeys). cloud-init as on
+    # Debian: Isoloom's QEMU and libvirt targets give a VM its addresses through it.
+    if [ "$FAMILY" = arch ]; then
+      pacman -S --noconfirm --needed --noprogressbar openssh sudo curl rsync cloud-init
+    else
+      dnf -y -q install openssh-server sudo curl rsync cloud-init
+    fi
+    mkdir -p /etc/cloud/cloud.cfg.d
+    echo 'datasource_list: [ NoCloud, ConfigDrive, None ]' > /etc/cloud/cloud.cfg.d/90-isoloom-boxes.cfg
+    systemctl enable sshd
+    ;;
   alpine)
     # OpenRC's sshd makes missing host keys itself.
     rc-update add sshd default

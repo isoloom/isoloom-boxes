@@ -1,0 +1,69 @@
+#!/bin/bash
+# Arch's install, run from the ISO's live system (the boot command fetches it from Packer's HTTP
+# server and runs it as root): one ext4 partition on the first disk, pacstrap's base system with
+# GRUB (BIOS), DHCP on eth0 with systemd-networkd, the vagrant user (password vagrant, in wheel)
+# and sshd, then a reboot into the installed system.
+set -euo pipefail
+# shellcheck disable=SC2154 # Packer's templatefile fills it in: true on the Hyper-V build
+HYPERV=${hyperv}
+
+disk=""
+for d in vda sda nvme0n1 xvda; do
+  if [ -b "/dev/$d" ]; then disk="/dev/$d"; break; fi
+done
+[ -n "$disk" ] || { echo "no disk found" >&2; exit 1; }
+part="$disk"1
+case "$disk" in *nvme*) part="$disk"p1 ;; esac
+
+# The live system's keyring is set up at boot (pacman-init): wait for it. Its mirror list is
+# written by reflector at boot too, which may not be done: Arch's own worldwide mirror instead
+# (pacstrap copies it into the system).
+systemctl start pacman-init.service
+systemctl stop reflector.service || true
+# shellcheck disable=SC2016 # pacman expands $repo and $arch
+echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' > /etc/pacman.d/mirrorlist
+
+parted -s "$disk" mklabel msdos mkpart primary ext4 1MiB 100% set 1 boot on
+udevadm settle
+mkfs.ext4 -q -F -L root "$part"
+mount "$part" /mnt
+
+# On the Hyper-V build, its daemons: the KVP daemon is how Packer and Vagrant learn the VM's
+# address.
+set -- base linux grub openssh sudo curl rsync
+if [ "$HYPERV" = true ]; then set -- "$@" hyperv; fi
+pacstrap -K /mnt "$@"
+genfstab -U /mnt >> /mnt/etc/fstab
+
+arch-chroot /mnt env DISK="$disk" HYPERV="$HYPERV" bash -euo pipefail <<'EOF'
+ln -sf /usr/share/zoneinfo/UTC /etc/localtime
+echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
+locale-gen >/dev/null
+echo 'LANG=en_US.UTF-8' > /etc/locale.conf
+echo vagrant > /etc/hostname
+
+cat > /etc/systemd/network/20-eth0.network <<'NET'
+[Match]
+Name=eth0
+
+[Network]
+DHCP=yes
+NET
+systemctl enable systemd-networkd systemd-resolved sshd
+if [ "$HYPERV" = true ]; then systemctl enable hv_kvp_daemon; fi
+
+useradd -m -G wheel vagrant
+echo 'vagrant:vagrant' | chpasswd
+# Arch's sudo has no rule for wheel: Packer's provisioners run through sudo as vagrant.
+echo 'vagrant ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/vagrant
+chmod 0440 /etc/sudoers.d/vagrant
+
+sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/; s/^GRUB_CMDLINE_LINUX=.*/GRUB_CMDLINE_LINUX="net.ifnames=0 biosdevname=0"/' /etc/default/grub
+grub-install --target=i386-pc "$DISK"
+grub-mkconfig -o /boot/grub/grub.cfg
+EOF
+# systemd-resolved's stub, once arch-chroot no longer binds the live system's resolv.conf.
+ln -sf ../run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf
+
+umount -R /mnt
+reboot
