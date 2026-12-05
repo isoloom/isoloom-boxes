@@ -29,8 +29,8 @@ locals {
 
   cd_content = local.windows ? {
     "autounattend.xml" = templatefile("${path.root}/windows/autounattend.xml.pkrtpl", {
-      image       = var.windows_image
-      windows_11  = var.windows_guest == "11"
+      image      = var.windows_image
+      windows_11 = var.windows_guest == "11"
     })
     "setup.ps1" = file("${path.root}/windows/setup.ps1")
   } : {}
