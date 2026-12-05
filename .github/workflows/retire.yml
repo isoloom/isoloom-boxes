@@ -1,0 +1,54 @@
+# Retire one published version of a box, by hand: it leaves the box's metadata.json (Vagrant no
+# longer offers it) and index.json. Its box files stay in the bucket, still served to anyone who
+# has their URL, unless delete_files is set: then they are deleted, which can't be undone.
+name: retire
+
+on:
+  workflow_dispatch:
+    inputs:
+      box:
+        description: "Box (debian-13, kali, ...)"
+        required: true
+      version:
+        description: "Version to retire (202612.4.0)"
+        required: true
+      delete_files:
+        description: "Also delete its box files from the bucket (can't be undone)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  retire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BASE_URL: ${{ vars.BOXES_BASE_URL }}
+      BOX: ${{ inputs.box }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Retire
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ vars.R2_BUCKET }}
+          DELETE_FILES: ${{ inputs.delete_files }}
+        run: |
+          args=(--store "s3://$BUCKET" --base-url "$BASE_URL")
+          if [ "$DELETE_FILES" = true ]; then args+=(--delete-files); fi
+          python3 tools/publish.py access "${args[@]:0:4}"
+          python3 tools/publish.py retire "$BOX" "$VERSION" "${args[@]}"
+      - name: Every build still listed is served
+        run: python3 tools/publish.py verify --base-url "$BASE_URL" "$BOX"
