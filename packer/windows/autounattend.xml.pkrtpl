@@ -38,9 +38,11 @@
       </DiskConfiguration>
       <ImageInstall>
         <OSImage>
+%{ if image != "" ~}
           <InstallFrom>
-            <MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>${image_index}</Value></MetaData>
+            <MetaData wcm:action="add"><Key>/IMAGE/NAME</Key><Value>${image}</Value></MetaData>
           </InstallFrom>
+%{ endif ~}
           <InstallTo><DiskID>0</DiskID><PartitionID>1</PartitionID></InstallTo>
           <WillShowUI>OnError</WillShowUI>
         </OSImage>

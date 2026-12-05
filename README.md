@@ -12,10 +12,15 @@ signed checksums, by the Packer templates in this repository.
 | `isoloom/alpine-3.24`, `isoloom/alpine-3.25` | Alpine virt ISO | amd64, arm64 | yes |
 | `isoloom/kali` | Kali netinst ISO, `kali-linux-headless` | amd64, arm64 | yes |
 | `isoloom/ubuntu-24.04` | Ubuntu Server live ISO | amd64, arm64 | no: Canonical's terms |
-| `isoloom/windows-server-2019`, `-2022`, `windows-11` | Microsoft's evaluation ISOs | amd64 | no: evaluation licence |
+| `isoloom/windows-server-2019`, `-2022`, `-2025` | Microsoft's evaluation ISOs, Standard with the desktop | amd64 | no: evaluation licence |
+| `isoloom/windows-server-2022-core`, `-2025-core` | Microsoft's evaluation ISOs, Standard without it (Server Core) | amd64 | no: evaluation licence |
+| `isoloom/windows-11` | Microsoft's evaluation ISO, Enterprise 25H2 | amd64 | no: evaluation licence |
 
 "Public: no" boxes can be built for yourself but are never published by this repository's
-workflow: [docs/licensing.md](docs/licensing.md) says why, box by box.
+workflow: [docs/licensing.md](docs/licensing.md) says why, box by box. Isoloom uses
+[gusztavvargadr's Windows boxes](https://packer.gusztavvargadr.me/) meanwhile; these templates
+(their catalogue follows his, whose code is in the public domain) are kept building so that
+Isoloom can switch to them if his boxes go away.
 
 Each box is built for every hypervisor that can run it, one box name carrying them all:
 
@@ -209,6 +214,11 @@ only `contents: read`; actions are pinned to commit SHAs, which Dependabot updat
 Packer's plugins are pinned to exact versions in `packer/plugins.pkr.hcl`; the check workflow
 caches them on `main` and the release workflow only reads that cache, so a build downloads none
 from GitHub (whose API rate-limits a runner).
+
+`.github/workflows/unpublished.yml` builds every box that isn't published (`libvirt` and
+`virtualbox`, amd64), on the 15th of each month and by hand, then deletes it: never uploaded, as an
+artifact of a public repository can be downloaded by anyone. A box that stops building shows up
+there, not on the day it is needed.
 
 ## Licence
 

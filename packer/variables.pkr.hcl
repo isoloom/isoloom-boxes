@@ -33,16 +33,16 @@ variable "iso_checksum" {
   description = "sha256:<hex> or sha512:<hex>, pinned in manifest.json after checking upstream's signature."
 }
 
-variable "windows_image_index" {
-  type        = number
-  default     = 1
-  description = "The install.wim image Windows Setup installs (2: Standard with Desktop Experience on the Server evaluation ISOs)."
+variable "windows_image" {
+  type        = string
+  default     = ""
+  description = "The name of the install.wim image Windows Setup installs (\"Windows Server 2025 SERVERSTANDARDCORE\"); empty: the ISO's only image."
 }
 
 variable "windows_guest" {
   type        = string
   default     = ""
-  description = "server-2019, server-2022 or 11: picks each hypervisor's guest OS type."
+  description = "server-2019, server-2022, server-2025 or 11: picks each hypervisor's guest OS type."
 }
 
 variable "output_dir" {
