@@ -87,9 +87,11 @@ if [ ! -x "$DIR/run.sh" ]; then
   curl -fsSL -o "$tmp/$tarball" \
     "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/$tarball"
   (cd "$tmp" && echo "$RUNNER_SHA256  $tarball" | sha256sum -c -)
-  as_runner mkdir -p "$DIR"
-  chmod 755 "$tmp" && chmod 644 "$tmp/$tarball"
-  as_runner tar -xzf "$tmp/$tarball" -C "$DIR"
+  # Unpacked as root (the runner's account can't enter root's temporary folder), then given to
+  # that account.
+  mkdir -p "$DIR"
+  tar -xzf "$tmp/$tarball" -C "$DIR"
+  chown -R "$ACCOUNT:" "$DIR"
   rm -rf "$tmp"
   "$DIR/bin/installdependencies.sh" >/dev/null
 fi

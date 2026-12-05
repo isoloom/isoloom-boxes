@@ -91,10 +91,11 @@ if [ ! -x "$DIR/run.sh" ]; then
   curl -fsSL -o "$tmp/$tarball" \
     "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/$tarball"
   (cd "$tmp" && echo "$RUNNER_SHA256  $tarball" | shasum -a 256 -c -)
-  as_runner mkdir -p "$DIR"
-  chmod 644 "$tmp/$tarball"
-  chmod 755 "$tmp"
-  as_runner tar -xzf "$tmp/$tarball" -C "$DIR"
+  # Unpacked as root (the runner's account can't enter root's temporary folder), then given to
+  # that account.
+  mkdir -p "$DIR"
+  tar -xzf "$tmp/$tarball" -C "$DIR"
+  chown -R "$ACCOUNT" "$DIR"
   rm -rf "$tmp"
 fi
 echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GATE" | as_runner tee "$DIR/.env" >/dev/null
