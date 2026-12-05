@@ -14,9 +14,11 @@ source "qemu" "vm" {
   headless         = var.headless
   accelerator      = var.qemu_accelerator
 
-  qemu_binary       = local.arm ? "qemu-system-aarch64" : "qemu-system-x86_64"
-  machine_type      = local.arm ? "virt" : "pc"
-  cpu_model         = local.arm ? (var.qemu_accelerator == "tcg" ? "max" : "host") : null
+  qemu_binary  = local.arm ? "qemu-system-aarch64" : "qemu-system-x86_64"
+  machine_type = local.arm ? "virt" : "pc"
+  # The host's CPU (emulated: every feature QEMU has), never QEMU's baseline qemu64: Rocky 9
+  # needs x86-64-v2 and Rocky 10 x86-64-v3, whose kernels don't boot without them.
+  cpu_model         = var.qemu_accelerator == "tcg" ? "max" : "host"
   efi_boot          = local.arm
   efi_firmware_code = local.arm ? var.efi_firmware_code : null
   efi_firmware_vars = local.arm ? var.efi_firmware_vars : null
@@ -136,8 +138,12 @@ source "hyperv-iso" "vm" {
   switch_name           = var.hyperv_switch
   enable_dynamic_memory = false
   guest_additions_mode  = "disable"
+  # The ports Packer's HTTP server may take: the runner's firewall lets the VMs reach these
+  # (runners/windows-hyperv.ps1).
+  http_port_min = 8100
+  http_port_max = 8199
 
-  http_content     = local.http_content
+  http_content     = local.http_content_hyperv
   cd_content       = local.cd_content
   cd_label         = "cidata"
   boot_wait        = local.boot_wait
@@ -184,20 +190,26 @@ source "parallels-iso" "vm" {
 }
 
 # UTM (Apple Silicon): QEMU with Apple's hypervisor, driven through UTM's AppleScript, so the
-# build needs a desktop session that lets the terminal control UTM.
+# build needs a desktop session that lets the runner control UTM (runners/mac-arm64.sh). The
+# boot command is typed over the plugin's VNC server; the plugin's pauses for a person (add a
+# display, confirm the boot, before export) are off, so it builds unattended.
 source "utm-iso" "vm" {
-  iso_urls             = var.iso_urls
-  iso_checksum         = var.iso_checksum
-  output_directory     = "${local.work}/utm"
-  vm_name              = var.box
-  vm_arch              = local.arm ? "aarch64" : "x86_64"
-  vm_backend           = "qemu"
-  hypervisor           = local.arm
-  uefi_boot            = local.efi
-  disk_size            = local.disk
-  hard_drive_interface = "virtio"
-  memory               = local.memory
-  cpus                 = var.cpus
+  iso_urls              = var.iso_urls
+  iso_checksum          = var.iso_checksum
+  output_directory      = "${local.work}/utm"
+  vm_name               = var.box
+  vm_arch               = local.arm ? "aarch64" : "x86_64"
+  vm_backend            = "qemu"
+  hypervisor            = local.arm
+  uefi_boot             = local.efi
+  disk_size             = local.disk
+  hard_drive_interface  = "virtio"
+  display_hardware_type = local.arm ? "virtio-gpu-pci" : "virtio-vga"
+  display_nopause       = true
+  boot_nopause          = true
+  export_nopause        = true
+  memory                = local.memory
+  cpus                  = var.cpus
 
   http_content     = local.http_content
   cd_content       = local.cd_content

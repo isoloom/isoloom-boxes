@@ -32,4 +32,8 @@ openssh-server
 sudo
 curl
 rsync
+%{ if hyperv ~}
+# On the Hyper-V build: its KVP daemon is how Packer and Vagrant learn the VM's address.
+hyperv-daemons
+%{ endif ~}
 %end

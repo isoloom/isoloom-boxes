@@ -4,6 +4,8 @@
 # GRUB (BIOS), DHCP on eth0 with systemd-networkd, the vagrant user (password vagrant, in wheel)
 # and sshd, then a reboot into the installed system.
 set -euo pipefail
+# shellcheck disable=SC2154 # Packer's templatefile fills it in: true on the Hyper-V build
+HYPERV=${hyperv}
 
 disk=""
 for d in vda sda nvme0n1 xvda; do
@@ -26,10 +28,14 @@ udevadm settle
 mkfs.ext4 -q -F -L root "$part"
 mount "$part" /mnt
 
-pacstrap -K /mnt base linux grub openssh sudo curl rsync
+# On the Hyper-V build, its daemons: the KVP daemon is how Packer and Vagrant learn the VM's
+# address.
+set -- base linux grub openssh sudo curl rsync
+if [ "$HYPERV" = true ]; then set -- "$@" hyperv; fi
+pacstrap -K /mnt "$@"
 genfstab -U /mnt >> /mnt/etc/fstab
 
-arch-chroot /mnt env DISK="$disk" bash -euo pipefail <<'EOF'
+arch-chroot /mnt env DISK="$disk" HYPERV="$HYPERV" bash -euo pipefail <<'EOF'
 ln -sf /usr/share/zoneinfo/UTC /etc/localtime
 echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
 locale-gen >/dev/null
@@ -44,6 +50,7 @@ Name=eth0
 DHCP=yes
 NET
 systemctl enable systemd-networkd systemd-resolved sshd
+if [ "$HYPERV" = true ]; then systemctl enable hv_kvp_daemon; fi
 
 useradd -m -G wheel vagrant
 echo 'vagrant:vagrant' | chpasswd

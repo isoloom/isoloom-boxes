@@ -13,23 +13,26 @@ locals {
 
   http = "http://{{ .HTTPIP }}:{{ .HTTPPort }}"
 
-  # The installers' answers, served over Packer's HTTP server (Linux) or on a CD (Windows).
+  # The installers' answers, served over Packer's HTTP server (Linux) or on a CD (Windows). The
+  # Hyper-V build's also install Hyper-V's daemons: Packer finds the VM's address through them.
   vagrant_keys = trimspace(file("${path.root}/files/vagrant.pub"))
-  http_content = {
-    debian = { "/preseed.cfg" = templatefile("${path.root}/http/preseed.cfg.pkrtpl", { kali = false }) }
-    kali   = { "/preseed.cfg" = templatefile("${path.root}/http/preseed.cfg.pkrtpl", { kali = true }) }
+  answers = { for hyperv in [false, true] : (hyperv ? "hyperv" : "plain") => {
+    debian = { "/preseed.cfg" = templatefile("${path.root}/http/preseed.cfg.pkrtpl", { kali = false, hyperv = hyperv }) }
+    kali   = { "/preseed.cfg" = templatefile("${path.root}/http/preseed.cfg.pkrtpl", { kali = true, hyperv = hyperv }) }
     ubuntu = {
-      "/user-data" = templatefile("${path.root}/http/user-data.pkrtpl", { keys = split("\n", local.vagrant_keys) })
+      "/user-data" = templatefile("${path.root}/http/user-data.pkrtpl", { keys = split("\n", local.vagrant_keys), hyperv = hyperv })
       "/meta-data" = ""
     }
     alpine = {
-      "/alpine.sh" = templatefile("${path.root}/http/alpine.sh.pkrtpl", { keys = local.vagrant_keys })
+      "/alpine.sh" = templatefile("${path.root}/http/alpine.sh.pkrtpl", { keys = local.vagrant_keys, hyperv = hyperv })
     }
-    fedora  = { "/ks.cfg" = templatefile("${path.root}/http/ks.cfg.pkrtpl", local.kickstart.fedora) }
-    rocky   = { "/ks.cfg" = templatefile("${path.root}/http/ks.cfg.pkrtpl", local.kickstart.rocky) }
-    arch    = { "/arch.sh" = file("${path.root}/http/arch.sh.pkrtpl") }
+    fedora  = { "/ks.cfg" = templatefile("${path.root}/http/ks.cfg.pkrtpl", merge(local.kickstart.fedora, { hyperv = hyperv })) }
+    rocky   = { "/ks.cfg" = templatefile("${path.root}/http/ks.cfg.pkrtpl", merge(local.kickstart.rocky, { hyperv = hyperv })) }
+    arch    = { "/arch.sh" = templatefile("${path.root}/http/arch.sh.pkrtpl", { hyperv = hyperv }) }
     windows = {}
-  }[var.family]
+  }[var.family] }
+  http_content        = local.answers.plain
+  http_content_hyperv = local.answers.hyperv
 
   # The mirrors Anaconda installs from: the release's own repositories, then its updates.
   rpm_arch = local.arm ? "aarch64" : "x86_64"
