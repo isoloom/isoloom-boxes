@@ -145,13 +145,13 @@ class Trials(unittest.TestCase):
             [
                 fragment(),
                 fragment(arch="arm64", checksum="b" * 64),
-                fragment(provider="utm", arch="arm64", checksum="c" * 64),
+                fragment(provider="vmware_desktop", arch="arm64", checksum="c" * 64),
             ],
         )
         x = plan.trials({BOX: meta}, "https://boxes.example", runners=["mac-arm64"])
         self.assertEqual(
             [(i["provider"], i["arch"], i["try_provider"]) for i in x["include"]],
-            [("libvirt", "arm64", "qemu"), ("utm", "arm64", "utm")],
+            [("libvirt", "arm64", "qemu"), ("vmware_desktop", "arm64", "vmware_desktop")],
         )
         self.assertFalse(x["include"][0]["hosted"])
 

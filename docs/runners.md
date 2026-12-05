@@ -8,11 +8,11 @@ variable, or by default on the two GitHub-hosted ones.
 | --- | --- | --- |
 | `linux-kvm` | GitHub-hosted, `ubuntu-24.04` | `libvirt/amd64` (QEMU with KVM), `virtualbox/amd64` |
 | `windows-hosted` | GitHub-hosted, `windows-2025` | `hyperv/amd64` |
-| `mac-arm64` | self-hosted Apple Silicon Mac | `libvirt/arm64` (QEMU with Apple's hypervisor), `utm/arm64`, `vmware_desktop/arm64` (Fusion), `parallels/arm64` |
+| `mac-arm64` | self-hosted Apple Silicon Mac | `libvirt/arm64` (QEMU with Apple's hypervisor), `vmware_desktop/arm64` (Fusion), `parallels/arm64` |
 | `linux-vmware` | self-hosted x86-64 Linux | `vmware_desktop/amd64` (Workstation) |
 
 No GitHub-hosted runner can build the self-hosted ones: GitHub's arm64 macOS runners have no
-nested virtualization, and VMware, Parallels and UTM need a machine of their own. Other projects
+nested virtualization, and VMware and Parallels need a machine of their own. Other projects
 doing the same (Chef's [bento](https://github.com/chef/bento) builds every one of these
 providers in GitHub Actions) run them on self-hosted machines too.
 
@@ -52,16 +52,19 @@ each is downloaded once; delete old ones there when a box moves to a new release
 sudo runners/mac-arm64.sh
 ```
 
-It creates the standard account `isoloom-runner`, denies it your home folder, and installs with
-Homebrew QEMU, xorriso, Python, UTM, Vagrant and the Vagrant VMware Utility. Then:
+It creates the standard account `isoloom-runner`, hidden from the login window, denies it your
+home folder, installs with Homebrew QEMU, xorriso, Python, Vagrant and the Vagrant VMware
+Utility, and starts the runner as a LaunchDaemon running as that account: at boot, with nobody
+logged in to it. Don't log in to `isoloom-runner`. Then:
 
-1. Log in to `isoloom-runner` (Fast User Switching) and stay logged in: the runner starts with
-   its session, and UTM is driven through Apple events, which need one. In that session, open UTM
-   once and allow the runner to control it when macOS asks.
-2. For `vmware_desktop`: install VMware Fusion (free; Broadcom's download needs an account) and
-   open it once in that session.
-3. For `parallels`: install Parallels Desktop Pro or Business (the editions with `prlctl`),
-   license it, and open it once in that session.
+1. For `vmware_desktop`: install VMware Fusion (free; Broadcom's download needs an account).
+2. For `parallels`: install Parallels Desktop Pro or Business (the editions with `prlctl`), and
+   license it.
+
+UTM boxes aren't built on this runner. UTM is driven through Apple events, which need the
+runner's account logged in to a desktop session of its own, and switching between that session
+and yours made the Mac hang until it was forced off. `tools/build.py <box> --provider utm` still
+builds one on a Mac you are logged in to.
 
 `sudo runners/mac-arm64.sh --uninstall` removes the runner, its account and the gate.
 

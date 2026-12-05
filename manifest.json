@@ -61,7 +61,7 @@
         "isoloom-boxes"
       ],
       "hosted": false,
-      "about": "An Apple Silicon Mac logged in to a desktop session (UTM drives VMs through Apple events), with QEMU, UTM, VMware Fusion and Parallels Desktop as needed"
+      "about": "An Apple Silicon Mac, the runner a background service (no login): QEMU, VMware Fusion and Parallels Desktop as needed. UTM isn't built: it needs a desktop session"
     },
     "linux-vmware": {
       "runs_on": [
@@ -93,7 +93,6 @@
     "hyperv/amd64": "windows-hosted",
     "libvirt/arm64": "mac-arm64",
     "vmware_desktop/arm64": "mac-arm64",
-    "utm/arm64": "mac-arm64",
     "parallels/arm64": "mac-arm64"
   },
   "boxes": {

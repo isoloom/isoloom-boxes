@@ -187,8 +187,8 @@ Set up once (Cloudflare dashboard, then the repository's settings):
    `BOXES_BASE_URL` (`https://<custom domain>`).
 4. Optional self-hosted runners for what GitHub's runners can't build, each set up by one script
    in `runners/` and named in the `BOX_RUNNERS` variable (`linux-kvm,windows-hosted,mac-arm64`):
-   - `mac-arm64`: an Apple Silicon Mac with QEMU, UTM, VMware Fusion and Parallels Desktop, for
-     every arm64 build;
+   - `mac-arm64`: an Apple Silicon Mac with QEMU, VMware Fusion and Parallels Desktop, for the
+     arm64 builds (UTM's are built by hand: they need a logged-in desktop session);
    - `linux-vmware`: Linux with VMware Workstation, for `vmware_desktop` amd64.
 
    Without them, GitHub's runners build `libvirt` and `virtualbox` (Linux) and `hyperv`
