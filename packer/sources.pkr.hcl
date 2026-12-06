@@ -63,6 +63,9 @@ source "virtualbox-iso" "vm" {
   guest_additions_mode      = local.windows ? "attach" : (var.family == "alpine" ? "disable" : "upload")
   guest_additions_path      = "/tmp/VBoxGuestAdditions.iso"
   guest_additions_interface = "sata"
+  # Every CD on the SATA (AHCI) controller too: Arch's kernel locks up resetting the IDE one.
+  iso_interface   = "sata"
+  sata_port_count = 4
   vboxmanage = [
     ["modifyvm", "{{ .Name }}", "--audio-enabled", "off"],
     ["modifyvm", "{{ .Name }}", "--nat-localhostreachable1", "on"],
