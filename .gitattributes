@@ -3,4 +3,5 @@
 * text=auto eol=lf
 *.png binary
 *.iso binary
-*.cmd text eol=crlf # cmd.exe reads batch files line by line, by CRLF
+# cmd.exe reads batch files by CRLF line.
+*.cmd text eol=crlf
