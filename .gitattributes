@@ -1,0 +1,5 @@
+# LF everywhere, on every checkout: a Windows runner's git would otherwise turn the shell scripts
+# its VMs download (packer/http) into CRLF, which bash refuses.
+* text=auto eol=lf
+*.png binary
+*.iso binary
