@@ -1,19 +1,28 @@
-# Run once at the vagrant user's first logon (autounattend.xml): the box's account settings and
-# WinRM over HTTP with basic authentication, as Vagrant's Windows boxes answer. WinRM opens last,
-# so Packer connects only once the rest is done; nothing before it may stop it from opening (a
-# network still being identified, or none), since Packer would then wait for hours. Its log is
-# C:\Windows\Temp\setup.log; a failure copies it to the Public Desktop, as setup-failed.log, where
-# the build's screenshots show it.
+# Run once as SYSTEM by SetupComplete.cmd, when Windows setup is done and before the first logon
+# (autounattend.xml): the box's account settings and WinRM over HTTP with basic authentication, as
+# Vagrant's Windows boxes answer. WinRM opens last, so Packer connects only once the rest is done;
+# nothing before it may stop it from opening (a network still being identified, or none), since
+# Packer would then wait for hours. Its log is C:\Windows\Temp\setup.log. setup-started.txt on the
+# Public Desktop shows it ran, until WinRM opens; a failure copies the log there, as
+# setup-failed.log, where the build's screenshots show it.
 $ErrorActionPreference = "Stop"
 # The screen stays on first, so the screenshots see the desktop.
 powercfg /change monitor-timeout-ac 0
 Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
+Set-Content C:\Users\Public\Desktop\setup-started.txt "setup.ps1 started $(Get-Date -Format o)"
 trap {
   Write-Warning "setup.ps1 failed: $_"
   Write-Warning $_.ScriptStackTrace
   Stop-Transcript | Out-Null
   Copy-Item C:\Windows\Temp\setup.log C:\Users\Public\Desktop\setup-failed.log
   exit 1
+}
+
+# The vagrant account, made by the answer file's oobeSystem pass: waited for, in case it isn't there
+# yet.
+$deadline = (Get-Date).AddMinutes(10)
+while (-not (Get-LocalUser -Name vagrant -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+  Start-Sleep -Seconds 10
 }
 
 # The vagrant password never expires; no complexity rule stops "vagrant" being set again.
@@ -48,8 +57,8 @@ try {
   Write-Warning "the network's profile stays as it is: $_"
 }
 
-# The first-logon commands' marker isn't left in the box.
-Remove-Item C:\Users\Public\Desktop\first-logon.txt -ErrorAction SilentlyContinue
+# Its marker isn't left in the box.
+Remove-Item C:\Users\Public\Desktop\setup-started.txt
 
 # WinRM over HTTP, on whatever profile the network has, its port open on all of them.
 Enable-PSRemoting -SkipNetworkProfileCheck -Force | Out-Null

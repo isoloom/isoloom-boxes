@@ -52,7 +52,8 @@ locals {
       image      = var.windows_image
       windows_11 = var.windows_guest == "11"
     })
-    "setup.ps1" = file("${path.root}/windows/setup.ps1")
+    "setup.ps1"         = file("${path.root}/windows/setup.ps1")
+    "SetupComplete.cmd" = file("${path.root}/windows/SetupComplete.cmd")
   } : {}
 
   # Debian's installer (Debian and Kali): the kernel and initrd on the ISO, booted with the

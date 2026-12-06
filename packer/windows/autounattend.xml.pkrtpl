@@ -2,8 +2,8 @@
 <!--
   Windows Setup's answers, on the CD Packer attaches (Setup reads autounattend.xml from the root
   of any removable drive). BIOS partitioning (one NTFS partition), the evaluation image chosen by
-  index with no product key, the vagrant administrator (password vagrant) logged on once to run
-  setup.ps1, which opens WinRM for Packer and Vagrant.
+  index with no product key, the vagrant administrator (password vagrant) logged on once, and
+  setup.ps1, run by SetupComplete.cmd, which opens WinRM for Packer and Vagrant.
 -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
   <settings pass="windowsPE">
@@ -55,6 +55,20 @@
     </component>
   </settings>
   <settings pass="specialize">
+    <!--
+      setup.ps1 and SetupComplete.cmd copied from the answers' CD to C:\Windows\Setup\Scripts, where
+      Windows runs SetupComplete.cmd as SYSTEM once setup is done, before the first logon. (Not
+      the first-logon commands: they never ran, on any hypervisor.)
+    -->
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>setup.ps1, run by SetupComplete.cmd</Description>
+          <Path>cmd.exe /c for %d in (D E F G H I) do @if exist %d:\setup.ps1 (mkdir C:\Windows\Setup\Scripts &amp; copy /y %d:\setup.ps1 C:\Windows\Setup\Scripts\ &amp; copy /y %d:\SetupComplete.cmd C:\Windows\Setup\Scripts\)</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <ComputerName>vagrant</ComputerName>
       <TimeZone>UTC</TimeZone>
@@ -109,26 +123,6 @@
         <Password><Value>vagrant</Value><PlainText>true</PlainText></Password>
         <LogonCount>1</LogonCount>
       </AutoLogon>
-      <!--
-        Run hidden, before the desktop appears. What happened is left on the Public Desktop, where
-        a failed build's screenshots show it: first-logon.txt once these commands start,
-        setup.ps1-not-found.txt if no drive has setup.ps1, and setup-failed.log (setup.ps1's
-        transcript) if it fails.
-      -->
-      <FirstLogonCommands>
-        <SynchronousCommand wcm:action="add">
-          <Order>1</Order>
-          <Description>Show that the first-logon commands run</Description>
-          <CommandLine>cmd.exe /c echo first logon &gt; C:\Users\Public\Desktop\first-logon.txt</CommandLine>
-          <RequiresUserInput>false</RequiresUserInput>
-        </SynchronousCommand>
-        <SynchronousCommand wcm:action="add">
-          <Order>2</Order>
-          <Description>Open WinRM for Packer and Vagrant (setup.ps1, on the answers' CD)</Description>
-          <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root setup.ps1 } | Where-Object { Test-Path $_ } | Select-Object -First 1; if ($s) { &amp; $s } else { Set-Content C:\Users\Public\Desktop\setup.ps1-not-found.txt (Get-PSDrive | Out-String) }"</CommandLine>
-          <RequiresUserInput>false</RequiresUserInput>
-        </SynchronousCommand>
-      </FirstLogonCommands>
     </component>
   </settings>
 </unattend>
