@@ -2,7 +2,8 @@
 # Takes a screenshot of every VM the build runs, every few minutes, into a directory: what an
 # installer shows when it stops waiting for input is otherwise invisible on a headless runner.
 # QEMU's screen over its VNC server (Packer's, on 127.0.0.1:5900-6000), VirtualBox's with
-# VBoxManage, Parallels' with prlctl (VMware's, UTM's and Hyper-V's need more than the host).
+# VBoxManage, Parallels' with prlctl, Hyper-V's with hyperv-screens.ps1 (VMware's and UTM's need
+# more than the host).
 # Runs until killed.
 #
 #   .github/scripts/screens.sh <directory> [interval seconds]
@@ -42,6 +43,10 @@ while true; do
     VBoxManage list runningvms | sed 's/^"\(.*\)" {.*}$/\1/' | while read -r vm; do
       timeout 30 VBoxManage controlvm "$vm" screenshotpng "$dir/$now-${vm//[^A-Za-z0-9.-]/_}.png" || true
     done
+  fi
+  if command -v powershell.exe >/dev/null && powershell.exe -NoProfile -Command "exit [int]!(Get-Command Get-VM -ErrorAction SilentlyContinue)" 2>/dev/null; then
+    timeout 60 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(dirname "$0")/hyperv-screens.ps1" \
+      -Directory "$dir" -Stamp "$now" || true
   fi
   if command -v prlctl >/dev/null; then
     prlctl list --output name --no-header 2>/dev/null | while read -r vm; do
