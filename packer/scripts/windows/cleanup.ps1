@@ -2,6 +2,9 @@
 # store compacted, the free space consolidated and zeroed so the box compresses small.
 $ErrorActionPreference = "Continue"
 
+# setup.ps1's progress marker.
+Remove-Item C:\Users\Public\Desktop\setup-*.txt -ErrorAction SilentlyContinue
+
 Stop-Service wuauserv -Force -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force C:\Windows\SoftwareDistribution\Download\* -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force "$env:TEMP\*", C:\Windows\Temp\* -ErrorAction SilentlyContinue

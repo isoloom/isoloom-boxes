@@ -2,18 +2,28 @@
 # (autounattend.xml): the box's account settings and WinRM over HTTP with basic authentication, as
 # Vagrant's Windows boxes answer. WinRM opens last, so Packer connects only once the rest is done;
 # nothing before it may stop it from opening (a network still being identified, or none), since
-# Packer would then wait for hours. Its log is C:\Windows\Temp\setup.log. setup-started.txt on the
-# Public Desktop shows it ran, until WinRM opens; a failure copies the log there, as
-# setup-failed.log, where the build's screenshots show it.
+# Packer would then wait for hours. Its log is C:\Windows\Temp\setup.log.
+#
+# A build's screenshots show only the screen, so files on the Public Desktop say, by their names,
+# how far it got: setup-1-started.txt, setup-2-winrm.txt, then setup-3-done.txt with what Packer
+# will find (setup-listen-, -winrm-, -net-, -ip-), or setup-failed.log (this log) if it fails.
+# Short names: a desktop icon's is cut after two lines. cleanup.ps1 removes them.
 $ErrorActionPreference = "Stop"
 # The screen stays on first, so the screenshots see the desktop.
 powercfg /change monitor-timeout-ac 0
 Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
-Set-Content C:\Users\Public\Desktop\setup-started.txt "setup.ps1 started $(Get-Date -Format o)"
+function Write-Mark([string[]]$Name) {
+  Remove-Item C:\Users\Public\Desktop\setup-*.txt -ErrorAction SilentlyContinue
+  foreach ($n in $Name) {
+    Set-Content (Join-Path C:\Users\Public\Desktop ("setup-" + ($n -replace "[^A-Za-z0-9.,-]", "_") + ".txt")) (Get-Date -Format o)
+  }
+}
+Write-Mark "1-started"
 trap {
   Write-Warning "setup.ps1 failed: $_"
   Write-Warning $_.ScriptStackTrace
   Stop-Transcript | Out-Null
+  Remove-Item C:\Users\Public\Desktop\setup-*.txt -ErrorAction SilentlyContinue
   Copy-Item C:\Windows\Temp\setup.log C:\Users\Public\Desktop\setup-failed.log
   exit 1
 }
@@ -57,8 +67,7 @@ try {
   Write-Warning "the network's profile stays as it is: $_"
 }
 
-# Its marker isn't left in the box.
-Remove-Item C:\Users\Public\Desktop\setup-started.txt
+Write-Mark "2-winrm"
 
 # WinRM over HTTP, on whatever profile the network has, its port open on all of them.
 Enable-PSRemoting -SkipNetworkProfileCheck -Force | Out-Null
@@ -69,4 +78,12 @@ Set-Item WSMan:\localhost\Shell\MaxMemoryPerShellMB 2048 -Force
 Set-Service -Name WinRM -StartupType Automatic
 New-NetFirewallRule -DisplayName "WinRM HTTP" -Direction Inbound -Protocol TCP -LocalPort 5985 -Action Allow -Profile Any | Out-Null
 Restart-Service WinRM
+
+# What Packer will find: whether 5985 listens, the WinRM service, the networks' categories and
+# the IPv4 addresses.
+$listening = [bool](Get-NetTCPConnection -LocalPort 5985 -State Listen -ErrorAction SilentlyContinue)
+$categories = (Get-NetConnectionProfile -ErrorAction SilentlyContinue).NetworkCategory -join ","
+$addresses = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+    Where-Object IPAddress -ne "127.0.0.1").IPAddress -join ","
+Write-Mark "3-done", "listen-$listening", "winrm-$((Get-Service WinRM).Status)", "net-$categories", "ip-$addresses"
 Stop-Transcript | Out-Null
