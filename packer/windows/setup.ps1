@@ -8,8 +8,8 @@ $ErrorActionPreference = "Stop"
 powercfg /change monitor-timeout-ac 0
 Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
 trap {
-  Write-Host "setup.ps1 failed: $_" -ForegroundColor Red
-  Write-Host $_.ScriptStackTrace -ForegroundColor Red
+  Write-Warning "setup.ps1 failed: $_"
+  Write-Warning $_.ScriptStackTrace
   Stop-Transcript | Out-Null
   Start-Sleep -Seconds 86400
 }
