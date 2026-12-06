@@ -4,12 +4,14 @@ import copy
 import datetime
 import hashlib
 import io
+import re
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
+from xml.dom import minidom
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import manifest as mf
@@ -389,6 +391,14 @@ class Media(unittest.TestCase):
                 with self.assertRaisesRegex(media.VerifyError, "the manifest pins"):
                     media.cached_iso(url, "sha256:" + "0" * 64)
                 self.assertFalse((Path(tmp) / "cache" / "x.iso").exists())
+
+
+class Templates(unittest.TestCase):
+    def test_the_windows_answer_file_is_well_formed_xml(self):
+        # Windows Setup silently ignores an answer file it can't parse and waits at its first page.
+        path = Path(__file__).resolve().parent.parent / "packer/windows/autounattend.xml.pkrtpl"
+        text = re.sub(r"%\{[^}]*\}\n?", "", path.read_text()).replace("${image}", "x")
+        minidom.parseString(text)
 
 
 if __name__ == "__main__":
