@@ -101,11 +101,23 @@
         <Password><Value>vagrant</Value><PlainText>true</PlainText></Password>
         <LogonCount>1</LogonCount>
       </AutoLogon>
+      <!--
+        Run hidden, before the desktop appears. What happened is left on the Public Desktop, where
+        a failed build's screenshots show it: first-logon.txt once these commands start,
+        setup.ps1-not-found.txt if no drive has setup.ps1, and setup-failed.log (setup.ps1's
+        transcript) if it fails.
+      -->
       <FirstLogonCommands>
         <SynchronousCommand wcm:action="add">
           <Order>1</Order>
+          <Description>Show that the first-logon commands run</Description>
+          <CommandLine>cmd.exe /c echo first logon &gt; C:\Users\Public\Desktop\first-logon.txt</CommandLine>
+          <RequiresUserInput>false</RequiresUserInput>
+        </SynchronousCommand>
+        <SynchronousCommand wcm:action="add">
+          <Order>2</Order>
           <Description>Open WinRM for Packer and Vagrant (setup.ps1, on the answers' CD)</Description>
-          <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root setup.ps1 } | Where-Object { Test-Path $_ } | Select-Object -First 1 | ForEach-Object { &amp; $_ }"</CommandLine>
+          <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root setup.ps1 } | Where-Object { Test-Path $_ } | Select-Object -First 1; if ($s) { &amp; $s } else { Set-Content C:\Users\Public\Desktop\setup.ps1-not-found.txt (Get-PSDrive | Out-String) }"</CommandLine>
           <RequiresUserInput>false</RequiresUserInput>
         </SynchronousCommand>
       </FirstLogonCommands>

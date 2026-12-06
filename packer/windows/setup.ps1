@@ -2,16 +2,18 @@
 # WinRM over HTTP with basic authentication, as Vagrant's Windows boxes answer. WinRM opens last,
 # so Packer connects only once the rest is done; nothing before it may stop it from opening (a
 # network still being identified, or none), since Packer would then wait for hours. Its log is
-# C:\Windows\Temp\setup.log. A failure stays on the screen, where the build's screenshots show it.
+# C:\Windows\Temp\setup.log; a failure copies it to the Public Desktop, as setup-failed.log, where
+# the build's screenshots show it.
 $ErrorActionPreference = "Stop"
-# The screen stays on first, so the screenshots see what follows.
+# The screen stays on first, so the screenshots see the desktop.
 powercfg /change monitor-timeout-ac 0
 Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
 trap {
   Write-Warning "setup.ps1 failed: $_"
   Write-Warning $_.ScriptStackTrace
   Stop-Transcript | Out-Null
-  Start-Sleep -Seconds 86400
+  Copy-Item C:\Windows\Temp\setup.log C:\Users\Public\Desktop\setup-failed.log
+  exit 1
 }
 
 # The vagrant password never expires; no complexity rule stops "vagrant" being set again.
@@ -45,6 +47,9 @@ try {
 } catch {
   Write-Warning "the network's profile stays as it is: $_"
 }
+
+# The first-logon commands' marker isn't left in the box.
+Remove-Item C:\Users\Public\Desktop\first-logon.txt -ErrorAction SilentlyContinue
 
 # WinRM over HTTP, on whatever profile the network has, its port open on all of them.
 Enable-PSRemoting -SkipNetworkProfileCheck -Force | Out-Null

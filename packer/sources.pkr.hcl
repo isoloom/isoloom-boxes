@@ -40,7 +40,7 @@ source "qemu" "vm" {
   ssh_timeout      = "2h"
   winrm_username   = "vagrant"
   winrm_password   = "vagrant"
-  winrm_timeout    = "3h"
+  winrm_timeout    = "90m"
   shutdown_command = local.shutdown_command
   shutdown_timeout = "30m"
 }
@@ -82,7 +82,7 @@ source "virtualbox-iso" "vm" {
   ssh_timeout      = "2h"
   winrm_username   = "vagrant"
   winrm_password   = "vagrant"
-  winrm_timeout    = "3h"
+  winrm_timeout    = "90m"
   shutdown_command = local.shutdown_command
   shutdown_timeout = "30m"
 }
@@ -123,7 +123,7 @@ source "vmware-iso" "vm" {
   ssh_timeout      = "2h"
   winrm_username   = "vagrant"
   winrm_password   = "vagrant"
-  winrm_timeout    = "3h"
+  winrm_timeout    = "90m"
   shutdown_command = local.shutdown_command
   shutdown_timeout = "30m"
 }
@@ -157,7 +157,7 @@ source "hyperv-iso" "vm" {
   ssh_timeout      = "2h"
   winrm_username   = "vagrant"
   winrm_password   = "vagrant"
-  winrm_timeout    = "3h"
+  winrm_timeout    = "90m"
   shutdown_command = local.shutdown_command
   shutdown_timeout = "30m"
 }
@@ -187,7 +187,7 @@ source "parallels-iso" "vm" {
   ssh_timeout      = "2h"
   winrm_username   = "vagrant"
   winrm_password   = "vagrant"
-  winrm_timeout    = "3h"
+  winrm_timeout    = "90m"
   shutdown_command = local.shutdown_command
   shutdown_timeout = "30m"
 }
@@ -225,7 +225,7 @@ source "utm-iso" "vm" {
   ssh_timeout      = "2h"
   winrm_username   = "vagrant"
   winrm_password   = "vagrant"
-  winrm_timeout    = "3h"
+  winrm_timeout    = "90m"
   shutdown_command = local.shutdown_command
   shutdown_timeout = "30m"
 }
