@@ -1,7 +1,8 @@
 # Build the boxes that aren't published (Windows' evaluation ISOs, Ubuntu: docs/licensing.md), so
 # their templates keep working and they can be built the day they are needed. Each box is built,
 # then deleted: it is never uploaded, neither to R2 nor as an artifact, which anyone can download
-# from a public repository (a failed build uploads only screenshots of its VM's screen). Monthly,
+# from a public repository (a failed build uploads only its VM's screenshots and Packer's log).
+# Monthly,
 # a fortnight after the release, and by hand.
 name: unpublished
 
@@ -116,12 +117,14 @@ jobs:
           trap 'kill %1 2>/dev/null' EXIT
           python3 tools/build.py "$BOX" --provider "$PROVIDER" --arch "$ARCH" --output "$RUNNER_TEMP/output"
 
-      - name: The VM's screens, if the build failed
+      - name: The VM's screens and Packer's log, if the build failed
         if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screens-${{ matrix.box }}-${{ matrix.provider }}-${{ matrix.arch }}
-          path: ${{ runner.temp }}/screens/*.png
+          path: |
+            ${{ runner.temp }}/screens/*.png
+            ${{ runner.temp }}/output/work/*.log
           if-no-files-found: ignore
           retention-days: 7
 

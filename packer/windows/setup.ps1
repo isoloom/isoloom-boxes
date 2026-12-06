@@ -6,16 +6,24 @@
 #
 # A build's screenshots show only the screen, so files on the Public Desktop say, by their names,
 # how far it got: setup-1-started.txt, setup-2-winrm.txt, then setup-3-done.txt with what Packer
-# will find (setup-listen-, -winrm-, -net-, -ip-), or setup-failed.log (this log) if it fails.
-# Short names: a desktop icon's is cut after two lines. cleanup.ps1 removes them.
+# will find beside it, short because a desktop icon's name is cut after about 12 characters:
+# L-<5985 listens>, W-<WinRM service>, N-<networks' categories>, I-<addresses>. setup-failed.log
+# (this log) if it fails. cleanup.ps1 removes them all.
 $ErrorActionPreference = "Stop"
 # The screen stays on first, so the screenshots see the desktop.
 powercfg /change monitor-timeout-ac 0
 Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
-function Write-Mark([string[]]$Name) {
-  Remove-Item C:\Users\Public\Desktop\setup-*.txt -ErrorAction SilentlyContinue
-  foreach ($n in $Name) {
-    Set-Content (Join-Path C:\Users\Public\Desktop ("setup-" + ($n -replace "[^A-Za-z0-9.,-]", "_") + ".txt")) (Get-Date -Format o)
+$desktop = "C:\Users\Public\Desktop"
+function Clear-Mark {
+  Get-ChildItem "$desktop\*" -Include setup-*, L-*.txt, W-*.txt, N-*.txt, I-*.txt -Name -ErrorAction SilentlyContinue |
+    ForEach-Object { Remove-Item (Join-Path $desktop $_) }
+}
+function Write-Mark([string]$Name, [string[]]$Detail = @()) {
+  Clear-Mark
+  Set-Content (Join-Path $desktop "setup-$Name.txt") (Get-Date -Format o)
+  foreach ($d in $Detail) {
+    $file = ($d -replace "[^A-Za-z0-9.,-]", "_") + ".txt"
+    Set-Content (Join-Path $desktop $file) ""
   }
 }
 Write-Mark "1-started"
@@ -23,8 +31,8 @@ trap {
   Write-Warning "setup.ps1 failed: $_"
   Write-Warning $_.ScriptStackTrace
   Stop-Transcript | Out-Null
-  Remove-Item C:\Users\Public\Desktop\setup-*.txt -ErrorAction SilentlyContinue
-  Copy-Item C:\Windows\Temp\setup.log C:\Users\Public\Desktop\setup-failed.log
+  Clear-Mark
+  Copy-Item C:\Windows\Temp\setup.log (Join-Path $desktop setup-failed.log)
   exit 1
 }
 
@@ -85,5 +93,5 @@ $listening = [bool](Get-NetTCPConnection -LocalPort 5985 -State Listen -ErrorAct
 $categories = (Get-NetConnectionProfile -ErrorAction SilentlyContinue).NetworkCategory -join ","
 $addresses = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object IPAddress -ne "127.0.0.1").IPAddress -join ","
-Write-Mark "3-done", "listen-$listening", "winrm-$((Get-Service WinRM).Status)", "net-$categories", "ip-$addresses"
+Write-Mark "3-done" "L-$listening", "W-$((Get-Service WinRM).Status)", "N-$categories", "I-$addresses"
 Stop-Transcript | Out-Null

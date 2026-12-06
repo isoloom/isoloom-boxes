@@ -2,8 +2,9 @@
 # store compacted, the free space consolidated and zeroed so the box compresses small.
 $ErrorActionPreference = "Continue"
 
-# setup.ps1's progress marker.
-Remove-Item C:\Users\Public\Desktop\setup-*.txt -ErrorAction SilentlyContinue
+# setup.ps1's progress markers.
+Get-ChildItem C:\Users\Public\Desktop\* -Include setup-*, L-*.txt, W-*.txt, N-*.txt, I-*.txt -Name -ErrorAction SilentlyContinue |
+  ForEach-Object { Remove-Item (Join-Path C:\Users\Public\Desktop $_) }
 
 Stop-Service wuauserv -Force -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force C:\Windows\SoftwareDistribution\Download\* -ErrorAction SilentlyContinue
