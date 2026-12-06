@@ -248,8 +248,8 @@ jobs:
           AWS_DEFAULT_REGION: auto
           BUCKET: ${{ vars.R2_BUCKET }}
         run: |
-          shopt -s nullglob
-          frags=(fragments/*/fragment.json)
+          # One artifact is unpacked into fragments/ itself, several each into a folder of its own.
+          mapfile -t frags < <(find fragments -name fragment.json 2>/dev/null | sort)
           if [ ${#frags[@]} = 0 ]; then echo "::error::no build succeeded"; exit 1; fi
           python3 tools/publish.py release "${frags[@]}" --store "s3://$BUCKET" --base-url "$BASE_URL"
       - name: Every published build is served
