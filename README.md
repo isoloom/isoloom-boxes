@@ -93,6 +93,14 @@ or from GitHub Actions, with the repository's R2 credentials: Actions, retire, R
 (box, version, and whether to delete its files too). A retired version's files stay served to
 anyone with their URL unless they are deleted.
 
+A release that fails after uploading a box file, before writing its metadata, leaves that file in
+the bucket, listed nowhere. `prune` lists such files in a version still listed, and deletes them
+with `--delete` (Actions, prune, Run workflow):
+
+```sh
+tools/publish.py prune fedora-45 202612.6.0 --store s3://<bucket> --base-url https://<registry> [--delete]
+```
+
 Each version's description names the upstream release it was built from (`13.8.0`).
 
 ## How a box is made
@@ -110,7 +118,7 @@ packer/               one Packer configuration for every box and hypervisor
   vagrantfiles/         the Vagrantfile inside each box
 tools/media.py        verify and pin the media
 tools/build.py        build one box file with Packer
-tools/publish.py      upload, release (metadata.json, index.json), retire, verify
+tools/publish.py      upload, release (metadata.json, index.json), retire, prune, verify
 tools/plan.py         the build matrix and the release's version
 tools/try.sh          boot a published box from the registry and check it
 ```

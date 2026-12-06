@@ -13,6 +13,7 @@ Layout of the registry, the same as HCP Vagrant's API answers, so Vagrant reads 
                              --store S --base-url U
     tools/publish.py release FRAGMENT... --store S --base-url U
     tools/publish.py retire  BOX VERSION --store S --base-url U [--delete-files]
+    tools/publish.py prune   BOX VERSION --store S --base-url U [--delete]
     tools/publish.py index   --store S --base-url U
     tools/publish.py access  --store S --base-url U       the credentials and URL, before a build
     tools/publish.py images  --base-url U              Isoloom's image table (YAML)
@@ -22,6 +23,8 @@ upload puts one box file in the store (never over an existing one) and checks it
 its public URL with the right size, then writes a fragment (JSON) describing it. release merges
 fragments into each box's metadata.json, only those whose file the public URL serves, and
 rewrites index.json. A release only ever adds: existing versions stay until `retire` removes one.
+prune lists (and with --delete, deletes) the box files of a published version that its
+metadata.json doesn't list, which a release that failed after its upload leaves behind.
 
 --store is s3://<bucket> (the aws CLI, pointed at R2 by AWS_ENDPOINT_URL and the usual
 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) or a folder (a path or file:// URL).
@@ -492,6 +495,33 @@ def cmd_retire(a, m) -> int:
     return 0
 
 
+def cmd_prune(a, m) -> int:
+    """The box files of a version metadata.json lists that it doesn't reference: left by a
+    release that uploaded them and failed before its metadata. Listed, or with --delete,
+    deleted. A retired version is retire --delete-files' to delete, not this."""
+    store = store_for(a.store)
+    name = mf.full_name(m, a.box)
+    raw = store.get(f"{name}/metadata.json")
+    if not raw:
+        raise PublishError(f"{name}/metadata.json isn't in the store")
+    version = next((v for v in json.loads(raw)["versions"] if v["version"] == a.version), None)
+    if version is None:
+        raise PublishError(
+            f"{name} doesn't list {a.version}: retire --delete-files deletes its files"
+        )
+    listed = {p["url"] for p in version["providers"]}
+    stray = [
+        k for k in store.keys(f"{name}/{a.version}/") if public_url(a.base_url, k) not in listed
+    ]
+    for k in stray:
+        if a.delete:
+            store.delete(k)
+        print(f"{'deleted' if a.delete else 'not listed'} {k}")
+    if not stray:
+        print(f"{name} {a.version}: every file is listed")
+    return 0
+
+
 def cmd_access(a, m) -> int:
     """Before a release builds anything: the store takes these credentials, and the base URL
     answers (any HTTP status: an empty registry serves 404)."""
@@ -577,6 +607,11 @@ def main(argv=None) -> int:
     t.add_argument("version")
     t.add_argument("--delete-files", action="store_true")
     target(t)
+    pr = sp.add_parser("prune")
+    pr.add_argument("box")
+    pr.add_argument("version")
+    pr.add_argument("--delete", action="store_true")
+    target(pr)
     target(sp.add_parser("index"))
     target(sp.add_parser("access", help="check the store's credentials and the base URL"))
     target(sp.add_parser("images", help="print Isoloom's image table for every box"), store=False)
@@ -590,6 +625,7 @@ def main(argv=None) -> int:
             "upload": cmd_upload,
             "release": cmd_release,
             "retire": cmd_retire,
+            "prune": cmd_prune,
             "index": cmd_index,
             "access": cmd_access,
             "images": cmd_images,

@@ -308,6 +308,27 @@ class FolderRegistry(unittest.TestCase):
         self.assertFalse((self.box_dir / "202611.1.0" / "libvirt-amd64.box").exists())
         self.assertEqual(self.run_tool(*retire, "--delete-files")[0], 1)
 
+    def test_prune_deletes_only_the_files_a_listed_version_doesnt_list(self):
+        self.release(self.upload("202612.4.0"))
+        self.upload("202612.4.0", "virtualbox")  # uploaded, never released
+        prune = ("prune", "debian-13", "202612.4.0", *self.target())
+        code, out, err = self.run_tool(*prune)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn(f"not listed {BOX}/202612.4.0/virtualbox-amd64.box", out)
+        self.assertTrue((self.box_dir / "202612.4.0" / "virtualbox-amd64.box").exists())
+        self.assertEqual(self.run_tool(*prune, "--delete")[0], 0)
+        self.assertFalse((self.box_dir / "202612.4.0" / "virtualbox-amd64.box").exists())
+        self.assertTrue((self.box_dir / "202612.4.0" / "libvirt-amd64.box").exists())
+
+    def test_prune_leaves_a_retired_versions_files_to_retire(self):
+        self.release(self.upload("202611.1.0"))
+        self.release(self.upload("202612.4.0"))
+        self.run_tool("retire", "debian-13", "202611.1.0", *self.target())
+        code, _, err = self.run_tool("prune", "debian-13", "202611.1.0", "--delete", *self.target())
+        self.assertEqual(code, 1)
+        self.assertIn("retire --delete-files", err)
+        self.assertTrue((self.box_dir / "202611.1.0" / "libvirt-amd64.box").exists())
+
     def test_a_fragment_whose_file_isnt_served_is_left_out(self):
         frag = self.upload("202612.4.0")
         (self.box_dir / "202612.4.0" / "libvirt-amd64.box").unlink()
