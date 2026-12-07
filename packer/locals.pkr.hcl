@@ -68,14 +68,17 @@ locals {
     debian  = local.efi ? local.di_grub : local.di_isolinux
     kali    = local.efi ? local.di_grub : local.di_isolinux
     ubuntu  = ["<wait5>c<wait2>", "linux /casper/vmlinuz autoinstall 'ds=nocloud;s=${local.http}/' ---<enter><wait2>", "initrd /casper/initrd<enter><wait2>", "boot<enter>"]
-    alpine  = ["<wait45>root<enter><wait5>", "ifconfig eth0 up && udhcpc -i eth0 && wget -qO /tmp/alpine.sh ${local.http}/alpine.sh && sh /tmp/alpine.sh<enter>"]
+    alpine  = [local.alpine_login, "ifconfig eth0 up && udhcpc -i eth0 && wget -qO /tmp/alpine.sh ${local.http}/alpine.sh && sh /tmp/alpine.sh<enter>"]
     fedora  = local.anaconda_grub
     rocky   = local.efi || var.bios_bootloader == "grub" ? local.anaconda_grub : local.anaconda_isolinux
     arch    = ["<enter><wait90>", "curl -fsSo /tmp/arch.sh ${local.http}/arch.sh && bash /tmp/arch.sh<enter>"]
     windows = ["<spacebar><wait><spacebar><wait><spacebar>"]
   }[var.family]
-  di_isolinux = ["<wait5><esc><wait2>", "${local.di_kernel} initrd=${local.di_initrd} ${local.di_args}<enter>"]
-  di_grub     = ["<wait5>c<wait2>", "linux ${local.di_kernel} ${local.di_args}<enter><wait2>", "initrd ${local.di_initrd}<enter><wait2>", "boot<enter>"]
+  # Alpine's root login. On arm64 on tty2 first: the console's screen also has a getty on tty0
+  # (the kernel's console), where root needs a password, and "root" was typed into that one.
+  alpine_login = var.arch == "arm64" ? "<wait60><leftAltOn><f2><leftAltOff><wait3>root<enter><wait5>" : "<wait45>root<enter><wait5>"
+  di_isolinux  = ["<wait5><esc><wait2>", "${local.di_kernel} initrd=${local.di_initrd} ${local.di_args}<enter>"]
+  di_grub      = ["<wait5>c<wait2>", "linux ${local.di_kernel} ${local.di_args}<enter><wait2>", "initrd ${local.di_initrd}<enter><wait2>", "boot<enter>"]
   # Anaconda's kernel and initrd on the ISO, booted with the kickstart's URL. On GRUB (BIOS and
   # UEFI), its command line; on isolinux (Rocky 9's BIOS), its boot: prompt, whose `linux` entry
   # already names the ISO's label.

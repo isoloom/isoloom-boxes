@@ -66,4 +66,16 @@ EOF
 
 for f in sys proc dev; do umount "/mnt/$f"; done
 umount /mnt
+
+# UEFI (arm64): setup-disk puts GRUB on the EFI partition but adds no boot entry for it, and the
+# firmware boots the CD again, first in its order. An entry for the disk's GRUB, put first.
+if [ -d /sys/firmware/efi ]; then
+  apk add --no-cache efibootmgr
+  esp=$(blkid | grep "^$disk.*TYPE=\"vfat\"" | cut -d: -f1 | head -1)
+  mount "$esp" /mnt
+  loader=$(cd /mnt && ls EFI/alpine/*.efi | head -1)
+  umount /mnt
+  part=$(cat "/sys/class/block/$(basename "$esp")/partition")
+  efibootmgr -c -d "$disk" -p "$part" -L alpine -l "/$loader"
+fi
 reboot
