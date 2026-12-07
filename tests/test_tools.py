@@ -4,12 +4,14 @@ import copy
 import datetime
 import hashlib
 import io
+import re
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
+from xml.dom import minidom
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import manifest as mf
@@ -67,6 +69,12 @@ class Manifest(unittest.TestCase):
         change(bad["boxes"])
         with self.assertRaisesRegex(mf.ManifestError, pattern):
             mf.check(bad)
+
+    def test_anaconda_media_names_its_label(self):
+        m = copy.deepcopy(self.m)
+        del m["boxes"]["fedora-45"]["media"]["amd64"]["label"]
+        with self.assertRaisesRegex(mf.ManifestError, "fedora-45.media.amd64.label"):
+            mf.check(m)
 
     def test_a_missing_checksum_is_refused(self):
         def change(boxes):
@@ -130,6 +138,24 @@ class Trials(unittest.TestCase):
         self.assertEqual(
             x["include"][0]["url"], "https://boxes.example/isoloom/debian-13/metadata.json"
         )
+
+    def test_a_mac_runner_boots_the_arm64_builds_libvirt_under_vagrant_qemu(self):
+        meta = publish.merge(
+            None,
+            BOX,
+            "D",
+            [
+                fragment(),
+                fragment(arch="arm64", checksum="b" * 64),
+                fragment(provider="vmware_desktop", arch="arm64", checksum="c" * 64),
+            ],
+        )
+        x = plan.trials({BOX: meta}, "https://boxes.example", runners=["mac-arm64"])
+        self.assertEqual(
+            [(i["provider"], i["arch"], i["try_provider"]) for i in x["include"]],
+            [("libvirt", "arm64", "qemu"), ("vmware_desktop", "arm64", "vmware_desktop")],
+        )
+        self.assertFalse(x["include"][0]["hosted"])
 
 
 class Merge(unittest.TestCase):
@@ -282,6 +308,27 @@ class FolderRegistry(unittest.TestCase):
         self.assertFalse((self.box_dir / "202611.1.0" / "libvirt-amd64.box").exists())
         self.assertEqual(self.run_tool(*retire, "--delete-files")[0], 1)
 
+    def test_prune_deletes_only_the_files_a_listed_version_doesnt_list(self):
+        self.release(self.upload("202612.4.0"))
+        self.upload("202612.4.0", "virtualbox")  # uploaded, never released
+        prune = ("prune", "debian-13", "202612.4.0", *self.target())
+        code, out, err = self.run_tool(*prune)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn(f"not listed {BOX}/202612.4.0/virtualbox-amd64.box", out)
+        self.assertTrue((self.box_dir / "202612.4.0" / "virtualbox-amd64.box").exists())
+        self.assertEqual(self.run_tool(*prune, "--delete")[0], 0)
+        self.assertFalse((self.box_dir / "202612.4.0" / "virtualbox-amd64.box").exists())
+        self.assertTrue((self.box_dir / "202612.4.0" / "libvirt-amd64.box").exists())
+
+    def test_prune_leaves_a_retired_versions_files_to_retire(self):
+        self.release(self.upload("202611.1.0"))
+        self.release(self.upload("202612.4.0"))
+        self.run_tool("retire", "debian-13", "202611.1.0", *self.target())
+        code, _, err = self.run_tool("prune", "debian-13", "202611.1.0", "--delete", *self.target())
+        self.assertEqual(code, 1)
+        self.assertIn("retire --delete-files", err)
+        self.assertTrue((self.box_dir / "202611.1.0" / "libvirt-amd64.box").exists())
+
     def test_a_fragment_whose_file_isnt_served_is_left_out(self):
         frag = self.upload("202612.4.0")
         (self.box_dir / "202612.4.0" / "libvirt-amd64.box").unlink()
@@ -327,6 +374,32 @@ class Media(unittest.TestCase):
             media.sums_entry(text, "missing.iso")
         self.assertEqual(media.algo_of("e" * 64), "sha256")
 
+    def test_a_bsd_style_checksum_file_entry(self):
+        text = (
+            "# Rocky-10.3-x86_64-boot.iso: 1 bytes\nSHA256 (Rocky-10.3-x86_64-boot.iso) = "
+            + "A" * 64
+        )
+        self.assertEqual(media.sums_entry(text, "Rocky-10.3-x86_64-boot.iso"), "a" * 64)
+        with self.assertRaises(media.VerifyError):
+            media.sums_entry(text, "Rocky-10.3")
+
+    def test_only_the_signed_text_of_an_inline_signature_is_read(self):
+        block = (
+            "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n"
+            "SHA256 (f.iso) = " + "b" * 64 + "\n- -----dash-escaped\n"
+            "-----BEGIN PGP SIGNATURE-----\n\nxyz\n-----END PGP SIGNATURE-----\n"
+        )
+        signed = media.clearsigned_text(block)
+        self.assertEqual(media.sums_entry(signed, "f.iso"), "b" * 64)
+        self.assertIn("\n-----dash-escaped", signed)
+        for forged in (
+            "SHA256 (g.iso) = " + "c" * 64 + "\n" + block,
+            block + "SHA256 (g.iso) = " + "c" * 64 + "\n",
+            block + block,
+        ):
+            with self.assertRaises(media.VerifyError):
+                media.clearsigned_text(forged)
+
     def test_the_iso_cache_keeps_only_media_with_the_pinned_checksum(self):
         with tempfile.TemporaryDirectory() as tmp:
             iso = Path(tmp) / "upstream" / "x.iso"
@@ -339,6 +412,14 @@ class Media(unittest.TestCase):
                 with self.assertRaisesRegex(media.VerifyError, "the manifest pins"):
                     media.cached_iso(url, "sha256:" + "0" * 64)
                 self.assertFalse((Path(tmp) / "cache" / "x.iso").exists())
+
+
+class Templates(unittest.TestCase):
+    def test_the_windows_answer_file_is_well_formed_xml(self):
+        # Windows Setup silently ignores an answer file it can't parse and waits at its first page.
+        path = Path(__file__).resolve().parent.parent / "packer/windows/autounattend.xml.pkrtpl"
+        text = re.sub(r"%\{[^}]*\}\n?", "", path.read_text()).replace("${image}", "x")
+        minidom.parseString(text)
 
 
 if __name__ == "__main__":

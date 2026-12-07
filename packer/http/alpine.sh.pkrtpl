@@ -57,6 +57,11 @@ chown vagrant:vagrant /home/vagrant/.ssh/authorized_keys
 chmod 0600 /home/vagrant/.ssh/authorized_keys
 sed -i 's/^#\?UseDNS.*/UseDNS no/; s/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
 rc-update add sshd default
+%{ if hyperv ~}
+# On the Hyper-V build: its KVP daemon is how Packer and Vagrant learn the VM's address.
+apk add --no-cache hvtools
+rc-update add hv_kvp_daemon default
+%{ endif ~}
 EOF
 
 for f in sys proc dev; do umount "/mnt/$f"; done

@@ -4,7 +4,7 @@
     tools/plan.py list [filters]                      the builds, one a line
     tools/plan.py matrix [filters]                    the builds as a GitHub Actions matrix (JSON)
     tools/plan.py version --base-url U [--boxes ..]   the release's version
-    tools/plan.py try --base-url U [--boxes ..]       the published builds a hosted runner boots
+    tools/plan.py try --base-url U [--boxes ..]       the published builds the runners boot
                                                       (tools/try.sh), as a matrix (JSON)
 
 Filters, each a comma-separated list (empty: all): --boxes, --providers, --arches, --runners.
@@ -60,29 +60,42 @@ def matrix(m: dict, builds: list[mf.Build]) -> dict:
     }
 
 
-# What a GitHub-hosted runner (amd64 Linux, KVM) can boot.
-HOSTED = {("libvirt", "amd64"), ("virtualbox", "amd64")}
-
-
-def trials(published: dict[str, dict], base_url: str) -> dict:
-    """The newest version's builds of each published box (name to its metadata.json) that a
-    hosted runner boots, as a matrix for tools/try.sh."""
+def trials(
+    published: dict[str, dict],
+    base_url: str,
+    m: dict | None = None,
+    runners: list[str] | None = None,
+) -> dict:
+    """The newest version's builds of each published box (name to its metadata.json) that the
+    given runners boot (default: the GitHub-hosted linux-kvm), each on the runner that builds
+    its provider and architecture, as a matrix for tools/try.sh."""
+    m = m or mf.load()
+    runners = runners or ["linux-kvm"]
     include = []
     for name, meta in sorted(published.items()):
         if not meta or not meta.get("versions"):
             continue
         newest = max(meta["versions"], key=lambda v: publish.version_key(v["version"]))
-        include += [
-            {
-                "box": name,
-                "version": newest["version"],
-                "provider": p["name"],
-                "arch": p["architecture"],
-                "url": publish.public_url(base_url, f"{name}/metadata.json"),
-            }
-            for p in newest["providers"]
-            if (p["name"], p["architecture"]) in HOSTED
-        ]
+        for p in newest["providers"]:
+            runner = m["builds"].get(f"{p['name']}/{p['architecture']}")
+            if runner not in runners:
+                continue
+            runs_on = m["runners"][runner]["runs_on"]
+            # A libvirt box on a Mac boots under vagrant-qemu (tools/try.sh).
+            on_mac = "macOS" in (runs_on if isinstance(runs_on, list) else [runs_on])
+            include.append(
+                {
+                    "box": name,
+                    "version": newest["version"],
+                    "provider": p["name"],
+                    "arch": p["architecture"],
+                    "url": publish.public_url(base_url, f"{name}/metadata.json"),
+                    "runner": runner,
+                    "runs_on": runs_on,
+                    "hosted": m["runners"][runner].get("hosted", False),
+                    "try_provider": "qemu" if p["name"] == "libvirt" and on_mac else p["name"],
+                }
+            )
     return {"include": include}
 
 
@@ -132,7 +145,8 @@ def main(argv=None) -> int:
         print(json.dumps(matrix(m, builds)))
     elif a.cmd == "try":
         boxes = {b.box for b in builds} or m["boxes"]
-        print(json.dumps(trials(fetch_published(m, a.base_url, boxes), a.base_url)))
+        published = fetch_published(m, a.base_url, boxes)
+        print(json.dumps(trials(published, a.base_url, m, csv(a.runners))))
     else:
         today = (
             datetime.date.fromisoformat(a.date)

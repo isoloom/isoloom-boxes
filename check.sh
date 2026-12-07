@@ -21,7 +21,8 @@ for combo in \
   "debian-13 libvirt amd64" "debian-13 libvirt arm64" "debian-12 virtualbox amd64" \
   "kali vmware_desktop arm64" "ubuntu-24.04 utm arm64" "ubuntu-24.04 hyperv amd64" \
   "alpine-3.25 parallels arm64" "windows-11 libvirt amd64" "windows-server-2019 vmware_desktop amd64" \
-  "windows-server-2022 hyperv amd64"; do
+  "windows-server-2022 hyperv amd64" "fedora-45 libvirt amd64" "fedora-45 utm arm64" \
+  "rocky-9 virtualbox amd64" "rocky-10 vmware_desktop arm64" "arch hyperv amd64"; do
   # shellcheck disable=SC2086 # three words on purpose
   set -- $combo
   EFI_FIRMWARE_CODE=/dev/null EFI_FIRMWARE_VARS=/dev/null \

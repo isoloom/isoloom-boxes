@@ -1,0 +1,55 @@
+# Delete the box files of a published version that its metadata.json doesn't list, by hand: a
+# release that uploaded them and failed before writing its metadata leaves them in the bucket,
+# served to anyone with their URL. Lists them; deletes them only with delete set (can't be
+# undone). A retired version's files are retire's to delete, not this.
+name: prune
+
+on:
+  workflow_dispatch:
+    inputs:
+      box:
+        description: "Box (debian-13, kali, ...)"
+        required: true
+      version:
+        description: "Version still listed (202612.6.0)"
+        required: true
+      delete:
+        description: "Delete the files it lists (can't be undone)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BASE_URL: ${{ vars.BOXES_BASE_URL }}
+      BOX: ${{ inputs.box }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prune
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ vars.R2_BUCKET }}
+          DELETE: ${{ inputs.delete }}
+        run: |
+          args=(--store "s3://$BUCKET" --base-url "$BASE_URL")
+          if [ "$DELETE" = true ]; then args+=(--delete); fi
+          python3 tools/publish.py access "${args[@]:0:4}"
+          python3 tools/publish.py prune "$BOX" "$VERSION" "${args[@]}"
+      - name: Every build still listed is served
+        run: python3 tools/publish.py verify --base-url "$BASE_URL" "$BOX"

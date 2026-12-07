@@ -2,8 +2,8 @@
 <!--
   Windows Setup's answers, on the CD Packer attaches (Setup reads autounattend.xml from the root
   of any removable drive). BIOS partitioning (one NTFS partition), the evaluation image chosen by
-  index with no product key, the vagrant administrator (password vagrant) logged on once to run
-  setup.ps1, which opens WinRM for Packer and Vagrant.
+  index with no product key, the vagrant administrator (password vagrant) logged on once, and
+  setup.ps1, run by SetupComplete.cmd, which opens WinRM for Packer and Vagrant.
 -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
   <settings pass="windowsPE">
@@ -55,8 +55,26 @@
     </component>
   </settings>
   <settings pass="specialize">
+    <!--
+      setup.ps1 and SetupComplete.cmd copied from the answers' CD to C:\Windows\Setup\Scripts, where
+      Windows runs SetupComplete.cmd as SYSTEM once setup is done, before the first logon; it starts
+      setup.ps1 as a task. (Not the first-logon commands: they never ran, on any hypervisor.) The CD
+      is found among the CD drives that hold a disc, by PowerShell: cmd's "if exist" on each drive
+      letter left VirtualBox's Server 2022 at "Getting ready" for good, an empty drive's "no disk"
+      prompt most likely waiting for an answer no one can give here. (At most 259 characters.)
+    -->
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>setup.ps1, run by SetupComplete.cmd</Description>
+          <Path>powershell -NoP -C "$l=@(Get-Volume|?{$_.DriveType -eq 'CD-ROM' -and $_.Size -and (Test-Path ('{0}:\setup.ps1' -f $_.DriveLetter))})[0].DriveLetter;md -Fo C:\Windows\Setup\Scripts;cp ('{0}:\setup*' -f $l) C:\Windows\Setup\Scripts"</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <ComputerName>vagrant</ComputerName>
+      <!-- Not "vagrant": Windows won't have a user named like the computer. -->
+      <ComputerName>vagrant-box</ComputerName>
       <TimeZone>UTC</TimeZone>
     </component>
     <component name="Microsoft-Windows-TerminalServices-LocalSessionManager" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
@@ -72,6 +90,16 @@
     </component>
   </settings>
   <settings pass="oobeSystem">
+    <!--
+      Every OOBE page answered or hidden, without SkipMachineOOBE and SkipUserOOBE: deprecated, and
+      with them the first-logon commands never ran (on every hypervisor), so WinRM never opened.
+    -->
+    <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <InputLocale>en-US</InputLocale>
+      <SystemLocale>en-US</SystemLocale>
+      <UILanguage>en-US</UILanguage>
+      <UserLocale>en-US</UserLocale>
+    </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <OOBE>
         <HideEULAPage>true</HideEULAPage>
@@ -81,8 +109,6 @@
         <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
         <NetworkLocation>Work</NetworkLocation>
         <ProtectYourPC>3</ProtectYourPC>
-        <SkipMachineOOBE>true</SkipMachineOOBE>
-        <SkipUserOOBE>true</SkipUserOOBE>
       </OOBE>
       <UserAccounts>
         <AdministratorPassword><Value>vagrant</Value><PlainText>true</PlainText></AdministratorPassword>
@@ -101,14 +127,6 @@
         <Password><Value>vagrant</Value><PlainText>true</PlainText></Password>
         <LogonCount>1</LogonCount>
       </AutoLogon>
-      <FirstLogonCommands>
-        <SynchronousCommand wcm:action="add">
-          <Order>1</Order>
-          <Description>Open WinRM for Packer and Vagrant (setup.ps1, on the answers' CD)</Description>
-          <CommandLine>cmd.exe /c for %d in (D E F G H I) do @if exist %d:\setup.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %d:\setup.ps1</CommandLine>
-          <RequiresUserInput>false</RequiresUserInput>
-        </SynchronousCommand>
-      </FirstLogonCommands>
     </component>
   </settings>
 </unattend>

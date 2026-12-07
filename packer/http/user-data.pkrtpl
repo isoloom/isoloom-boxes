@@ -37,6 +37,10 @@ autoinstall:
     - curl
     - rsync
     - ca-certificates
+%{ if hyperv ~}
+    # On the Hyper-V build: its KVP daemon is how Packer and Vagrant learn the VM's address.
+    - linux-cloud-tools-virtual
+%{ endif ~}
   updates: security
   late-commands:
     - echo 'vagrant ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/vagrant

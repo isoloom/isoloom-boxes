@@ -11,6 +11,9 @@ signed checksums, by the Packer templates in this repository.
 | `isoloom/debian-13` | Debian 13 netinst ISO | amd64, arm64 | yes |
 | `isoloom/alpine-3.24`, `isoloom/alpine-3.25` | Alpine virt ISO | amd64, arm64 | yes |
 | `isoloom/kali` | Kali netinst ISO, `kali-linux-headless` | amd64, arm64 | yes |
+| `isoloom/fedora-45` | Fedora Server netinst ISO, kickstart | amd64, arm64 | yes |
+| `isoloom/rocky-9`, `isoloom/rocky-10` | Rocky Linux boot ISO, kickstart | amd64, arm64 | no: the RESF's trademark terms |
+| `isoloom/arch` | Arch Linux ISO, pacstrap (rolling) | amd64 | no: Arch's trademark terms |
 | `isoloom/ubuntu-24.04` | Ubuntu Server live ISO | amd64, arm64 | no: Canonical's terms |
 | `isoloom/windows-server-2019`, `-2022`, `-2025` | Microsoft's evaluation ISOs, Standard with the desktop | amd64 | no: evaluation licence |
 | `isoloom/windows-server-2022-core`, `-2025-core` | Microsoft's evaluation ISOs, Standard without it (Server Core) | amd64 | no: evaluation licence |
@@ -90,6 +93,14 @@ or from GitHub Actions, with the repository's R2 credentials: Actions, retire, R
 (box, version, and whether to delete its files too). A retired version's files stay served to
 anyone with their URL unless they are deleted.
 
+A release that fails after uploading a box file, before writing its metadata, leaves that file in
+the bucket, listed nowhere. `prune` lists such files in a version still listed, and deletes them
+with `--delete` (Actions, prune, Run workflow):
+
+```sh
+tools/publish.py prune fedora-45 202612.6.0 --store s3://<bucket> --base-url https://<registry> [--delete]
+```
+
 Each version's description names the upstream release it was built from (`13.8.0`).
 
 ## How a box is made
@@ -107,7 +118,7 @@ packer/               one Packer configuration for every box and hypervisor
   vagrantfiles/         the Vagrantfile inside each box
 tools/media.py        verify and pin the media
 tools/build.py        build one box file with Packer
-tools/publish.py      upload, release (metadata.json, index.json), retire, verify
+tools/publish.py      upload, release (metadata.json, index.json), retire, prune, verify
 tools/plan.py         the build matrix and the release's version
 tools/try.sh          boot a published box from the registry and check it
 ```
@@ -182,30 +193,30 @@ Set up once (Cloudflare dashboard, then the repository's settings):
 3. Repository secrets: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`
    (`https://<account id>.r2.cloudflarestorage.com`). Variables: `R2_BUCKET`,
    `BOXES_BASE_URL` (`https://<custom domain>`).
-4. Optional runners for what a GitHub-hosted runner can't build, registered with the labels
-   `manifest.json` gives them (`runners`), and named in the `BOX_RUNNERS` variable
-   (`linux-kvm,mac-arm64`):
-   - `mac-arm64`: an Apple Silicon Mac with QEMU, UTM, VMware Fusion (and Parallels Desktop),
-     for every arm64 build;
-   - `linux-vmware`: Linux with VMware Workstation, for `vmware_desktop` amd64;
-   - `windows-hyperv`: Windows with Hyper-V, for `hyperv` amd64.
+4. Optional self-hosted runners for what GitHub's runners can't build, each set up by one script
+   in `runners/` and named in the `BOX_RUNNERS` variable (`linux-kvm,windows-hosted,mac-arm64`):
+   - `mac-arm64`: an Apple Silicon Mac with QEMU, VMware Fusion and Parallels Desktop, for the
+     arm64 builds (UTM's are built by hand: they need a logged-in desktop session);
+   - `linux-vmware`: Linux with VMware Workstation, for `vmware_desktop` amd64.
 
-   Without them, the GitHub-hosted runner builds `libvirt` and `virtualbox` for amd64.
+   Without them, GitHub's runners build `libvirt` and `virtualbox` (Linux) and `hyperv`
+   (Windows), for amd64. [docs/runners.md](docs/runners.md) has each runner and its set-up.
 
 ## Checks
 
 `./lint.sh` runs the static checks, each tool pinned and run through
 [uv](https://docs.astral.sh/uv/): ruff (Python lint and format, configured in `pyproject.toml`),
-shellcheck, actionlint, and zizmor (the workflows' security: pinned actions, no credentials left
-in checkouts, no `${{ }}` expanded into scripts). `./check.sh` runs the unit tests, loads the
+shellcheck, actionlint, zizmor (the workflows' security: pinned actions, no credentials left
+in checkouts, no `${{ }}` expanded into scripts), and PSScriptAnalyzer over the PowerShell
+scripts (with `pwsh` installed; CI's runner has it). `./check.sh` runs the unit tests, loads the
 manifest, and runs `packer fmt` and `packer validate` over a box of each kind on each hypervisor.
 The pre-push hook (`git config core.hooksPath .githooks`) runs both.
 
 `tools/try.sh <metadata URL> <provider> [arch]` boots a published box the way its users do and
 checks it: SSH with Vagrant's key replaced, passwordless sudo, DHCP on `eth0`, host keys made on
 the VM, the guest tools running, and a synced folder (VirtualBox's shared folders, rsync
-elsewhere). `.github/workflows/try.yml` runs it after every release, and by hand, on the builds
-a GitHub-hosted runner boots (`libvirt` and `virtualbox`, amd64).
+elsewhere). `.github/workflows/try.yml` runs it after every release, and by hand, each build on
+the runner that builds it.
 
 `.github/workflows/check.yml` runs the same two on every push and pull request, and re-verifies
 every pinned ISO against its upstream signature, weekly too, so a moved URL or a rotated key
@@ -215,8 +226,8 @@ Packer's plugins are pinned to exact versions in `packer/plugins.pkr.hcl`; the c
 caches them on `main` and the release workflow only reads that cache, so a build downloads none
 from GitHub (whose API rate-limits a runner).
 
-`.github/workflows/unpublished.yml` builds every box that isn't published (`libvirt` and
-`virtualbox`, amd64), on the 15th of each month and by hand, then deletes it: never uploaded, as an
+`.github/workflows/unpublished.yml` builds every box that isn't published, on the same runners,
+on the 15th of each month and by hand, then deletes it: never uploaded, as an
 artifact of a public repository can be downloaded by anyone. A box that stops building shows up
 there, not on the day it is needed.
 
