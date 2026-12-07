@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build one box file with Packer, from the manifest's pinned media.
 
-    tools/build.py BOX --provider P --arch A [--output DIR] [--version V] [-- packer args...]
+    tools/build.py --provider P --arch A [--output DIR] [--version V] BOX [-- packer args...]
 
 Writes <output>/<box>/<provider>-<arch>.box (default output: ./output) and prints its path.
 The ISO's checksum comes from manifest.json, so Packer refuses media that isn't what upstream

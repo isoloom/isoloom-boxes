@@ -121,8 +121,10 @@ jobs:
           # screenshots only, never the box).
           .github/scripts/screens.sh "$SCREENS" 300 &
           trap 'kill %1 2>/dev/null' EXIT
-          python3 tools/build.py "$BOX" --provider "$PROVIDER" --arch "$ARCH" --output "$RUNNER_TEMP/output" \
-            ${ON_ERROR:+-- "$ON_ERROR"}
+          # The box after the options: Python 3.12.3's argparse refuses "-- <packer args>" after
+          # options that follow the box.
+          python3 tools/build.py --provider "$PROVIDER" --arch "$ARCH" --output "$RUNNER_TEMP/output" \
+            "$BOX" ${ON_ERROR:+-- "$ON_ERROR"}
 
       - name: Windows Setup's logs, if a VirtualBox build failed
         if: (failure() || cancelled()) && matrix.provider == 'virtualbox' && runner.os == 'Linux'
