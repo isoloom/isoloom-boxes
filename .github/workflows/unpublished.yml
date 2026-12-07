@@ -106,16 +106,28 @@ jobs:
         run: .github/scripts/runner-check.sh "$PROVIDER" "$ARCH"
 
       - name: Build
+        # VirtualBox: Packer's WinRM wait (90 minutes) and the install, no more. A Windows stuck
+        # at "Getting ready" otherwise held the job for hours.
+        timeout-minutes: ${{ matrix.provider == 'virtualbox' && 150 || 290 }}
         env:
           PACKER_CACHE_DIR: ${{ runner.environment == 'github-hosted' && runner.temp || runner.tool_cache }}/packer_cache
           PACKER_GITHUB_API_TOKEN: ${{ github.token }}
           SCREENS: ${{ runner.temp }}/screens
+          # VirtualBox on a hosted runner: a failed build leaves its VM as it is, for its logs
+          # (the next step), and skips the poweroff that hung for hours on a stuck Windows.
+          ON_ERROR: ${{ matrix.provider == 'virtualbox' && runner.environment == 'github-hosted' && '-on-error=abort' || '' }}
         run: |
           # The VM's screen every 5 minutes, for when the installer stops (uploaded on failure:
           # screenshots only, never the box).
           .github/scripts/screens.sh "$SCREENS" 300 &
           trap 'kill %1 2>/dev/null' EXIT
-          python3 tools/build.py "$BOX" --provider "$PROVIDER" --arch "$ARCH" --output "$RUNNER_TEMP/output"
+          python3 tools/build.py "$BOX" --provider "$PROVIDER" --arch "$ARCH" --output "$RUNNER_TEMP/output" \
+            ${ON_ERROR:+-- "$ON_ERROR"}
+
+      - name: Windows Setup's logs, if a VirtualBox build failed
+        if: (failure() || cancelled()) && matrix.provider == 'virtualbox' && runner.os == 'Linux'
+        timeout-minutes: 10
+        run: .github/scripts/windows-logs.sh "$RUNNER_TEMP/output/work" "$RUNNER_TEMP/screens/windows"
 
       - name: The VM's screens and Packer's log, if the build failed
         if: failure() || cancelled()
@@ -124,6 +136,7 @@ jobs:
           name: screens-${{ matrix.box }}-${{ matrix.provider }}-${{ matrix.arch }}
           path: |
             ${{ runner.temp }}/screens/*.png
+            ${{ runner.temp }}/screens/windows/*
             ${{ runner.temp }}/output/work/*.log
           if-no-files-found: ignore
           retention-days: 7
