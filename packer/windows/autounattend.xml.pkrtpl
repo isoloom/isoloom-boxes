@@ -58,14 +58,17 @@
     <!--
       setup.ps1 and SetupComplete.cmd copied from the answers' CD to C:\Windows\Setup\Scripts, where
       Windows runs SetupComplete.cmd as SYSTEM once setup is done, before the first logon; it starts
-      setup.ps1 as a task. (Not the first-logon commands: they never ran, on any hypervisor.)
+      setup.ps1 as a task. (Not the first-logon commands: they never ran, on any hypervisor.) The CD
+      is found among the CD drives that hold a disc, by PowerShell: cmd's "if exist" on each drive
+      letter left VirtualBox's Server 2022 at "Getting ready" for good, an empty drive's "no disk"
+      prompt most likely waiting for an answer no one can give here. (At most 259 characters.)
     -->
     <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <RunSynchronous>
         <RunSynchronousCommand wcm:action="add">
           <Order>1</Order>
           <Description>setup.ps1, run by SetupComplete.cmd</Description>
-          <Path>cmd.exe /c for %d in (D E F G H I) do @if exist %d:\setup.ps1 (mkdir C:\Windows\Setup\Scripts &amp; copy /y %d:\setup.ps1 C:\Windows\Setup\Scripts\ &amp; copy /y %d:\SetupComplete.cmd C:\Windows\Setup\Scripts\)</Path>
+          <Path>powershell -NoP -C "$l=@(Get-Volume|?{$_.DriveType -eq 'CD-ROM' -and $_.Size -and (Test-Path ('{0}:\setup.ps1' -f $_.DriveLetter))})[0].DriveLetter;md -Fo C:\Windows\Setup\Scripts;cp ('{0}:\setup*' -f $l) C:\Windows\Setup\Scripts"</Path>
         </RunSynchronousCommand>
       </RunSynchronous>
     </component>
