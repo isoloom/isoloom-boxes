@@ -73,7 +73,7 @@ source "virtualbox-iso" "vm" {
   vboxmanage = [
     ["modifyvm", "{{ .Name }}", "--audio-enabled", "off"],
     ["modifyvm", "{{ .Name }}", "--nat-localhostreachable1", "on"],
-    ["storagectl", "{{ .Name }}", "--name", "SATA Controller", "--hostiocache", "on"],
+    ["storagectl", "{{ .Name }}", "--name", "SATA", "--hostiocache", "on"],
   ]
 
   http_content     = local.http_content
