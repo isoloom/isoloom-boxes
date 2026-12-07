@@ -67,9 +67,13 @@ source "virtualbox-iso" "vm" {
   # Every CD on the SATA (AHCI) controller too: Arch's kernel locks up resetting the IDE one.
   iso_interface   = "sata"
   sata_port_count = 4
+  # The host's I/O cache on the SATA controller: without it, on a hosted runner's slow nested
+  # disk, Windows' storahci timed out and reset the controller (event 129) and never got its
+  # disk back, a black screen at "Getting ready" for good.
   vboxmanage = [
     ["modifyvm", "{{ .Name }}", "--audio-enabled", "off"],
     ["modifyvm", "{{ .Name }}", "--nat-localhostreachable1", "on"],
+    ["storagectl", "{{ .Name }}", "--name", "SATA Controller", "--hostiocache", "on"],
   ]
 
   http_content     = local.http_content
