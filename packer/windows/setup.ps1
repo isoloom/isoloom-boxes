@@ -1,8 +1,9 @@
 # Run as SYSTEM by the isoloom-setup task SetupComplete.cmd starts when Windows setup is done (and
 # at startup until it succeeds or fails, when it deletes the task): the box's account settings and
-# WinRM over HTTP with basic authentication, as Vagrant's Windows boxes answer. WinRM opens last, so Packer connects only once the rest is done;
-# nothing before it may stop it from opening (a network still being identified, or none), since
-# Packer would then wait for hours. Its log is C:\Windows\Temp\setup.log.
+# WinRM over HTTP with basic authentication, as Vagrant's Windows boxes answer. WinRM opens last,
+# so Packer connects only once the rest is done; nothing before it may stop it from opening (a
+# network still being identified, or none), since Packer would then wait for hours. Its log is
+# C:\Windows\Temp\setup.log.
 #
 # A build's screenshots show only the screen, so files on the Public Desktop say, by their names,
 # how far it got: setup-1-started.txt, setup-2-winrm.txt, then setup-3-done.txt with what Packer
