@@ -67,12 +67,10 @@ source "virtualbox-iso" "vm" {
   # Every CD on the SATA (AHCI) controller too: Arch's kernel locks up resetting the IDE one.
   iso_interface   = "sata"
   sata_port_count = 4
-  # Windows without the Hyper-V paravirtualization interface VirtualBox gives its Windows guest
-  # types: with it, Server 2022 sat at "Getting ready" for good (the runner is itself a Hyper-V VM).
-  vboxmanage = concat([
+  vboxmanage = [
     ["modifyvm", "{{ .Name }}", "--audio-enabled", "off"],
     ["modifyvm", "{{ .Name }}", "--nat-localhostreachable1", "on"],
-  ], local.windows ? [["modifyvm", "{{ .Name }}", "--paravirtprovider", "none"]] : [])
+  ]
 
   http_content     = local.http_content
   cd_content       = local.cd_content
