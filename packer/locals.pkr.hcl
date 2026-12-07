@@ -85,7 +85,8 @@ locals {
   boot_wait         = local.windows ? "2s" : "5s"
 
   # Linux: SSH as vagrant (the installers set the password `vagrant`, the provisioners install
-  # Vagrant's insecure keys). Windows: WinRM over HTTP, set up by setup.ps1.
+  # Vagrant's insecure keys). Windows: WinRM over HTTP, set up by setup.ps1, logged on to with
+  # NTLM (Negotiate, as Vagrant's own WinRM does): Basic got only 401s.
   communicator     = local.windows ? "winrm" : "ssh"
   shutdown_command = local.windows ? "shutdown /s /t 5 /f /d p:4:1 /c \"Packer shutdown\"" : "sudo poweroff"
 

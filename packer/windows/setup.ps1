@@ -7,15 +7,15 @@
 # A build's screenshots show only the screen, so files on the Public Desktop say, by their names,
 # how far it got: setup-1-started.txt, setup-2-winrm.txt, then setup-3-done.txt with what Packer
 # will find beside it, short because a desktop icon's name is cut after about 12 characters:
-# L-<5985 listens>, W-<WinRM service>, N-<networks' categories>, I-<addresses>. setup-failed.log
-# (this log) if it fails. cleanup.ps1 removes them all.
+# L-, W-, N-, I-, B-, U-, TB-, TN- (at the end). setup-failed.log (this log) if it fails.
+# cleanup.ps1 removes them all.
 $ErrorActionPreference = "Stop"
 # The screen stays on first, so the screenshots see the desktop.
 powercfg /change monitor-timeout-ac 0
 Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
 $desktop = "C:\Users\Public\Desktop"
 function Clear-Mark {
-  Get-ChildItem "$desktop\*" -Include setup-*, L-*.txt, W-*.txt, N-*.txt, I-*.txt -Name -ErrorAction SilentlyContinue |
+  Get-ChildItem "$desktop\*" -Include setup-*, L-*.txt, W-*.txt, N-*.txt, I-*.txt, B-*.txt, U-*.txt, T?-*.txt -Name -ErrorAction SilentlyContinue |
     ForEach-Object { Remove-Item (Join-Path $desktop $_) }
 }
 function Write-Mark([string]$Name, [string[]]$Detail = @()) {
@@ -87,11 +87,30 @@ Set-Service -Name WinRM -StartupType Automatic
 New-NetFirewallRule -DisplayName "WinRM HTTP" -Direction Inbound -Protocol TCP -LocalPort 5985 -Action Allow -Profile Any | Out-Null
 Restart-Service WinRM
 
-# What Packer will find: whether 5985 listens, the WinRM service, the networks' categories and
-# the IPv4 addresses.
+# What Packer will find, for a build that can't connect: whether 5985 listens (L-), the WinRM
+# service (W-), the networks' categories (N-), the IPv4 addresses (I-), the service's Basic and
+# AllowUnencrypted settings read back (B-, U-), and whether vagrant/vagrant logs on to WinRM here
+# with Basic and with Negotiate (TB-, TN-: ok, or the HTTP status refusing it).
 $listening = [bool](Get-NetTCPConnection -LocalPort 5985 -State Listen -ErrorAction SilentlyContinue)
 $categories = (Get-NetConnectionProfile -ErrorAction SilentlyContinue).NetworkCategory -join ","
 $addresses = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object IPAddress -ne "127.0.0.1").IPAddress -join ","
-Write-Mark "3-done" "L-$listening", "W-$((Get-Service WinRM).Status)", "N-$categories", "I-$addresses"
+$basic = (Get-Item WSMan:\localhost\Service\Auth\Basic).Value
+$unencrypted = (Get-Item WSMan:\localhost\Service\AllowUnencrypted).Value
+$password = New-Object System.Security.SecureString
+"vagrant".ToCharArray() | ForEach-Object { $password.AppendChar($_) }
+$credential = New-Object System.Management.Automation.PSCredential("vagrant", $password)
+$client = (Get-Item WSMan:\localhost\Client\AllowUnencrypted).Value
+Set-Item WSMan:\localhost\Client\AllowUnencrypted $true -Force
+$logon = foreach ($auth in "Basic", "Negotiate") {
+  try {
+    Test-WSMan -ComputerName localhost -Authentication $auth -Credential $credential -ErrorAction Stop | Out-Null
+    "T$($auth[0])-ok"
+  } catch {
+    "T$($auth[0])-" + ([regex]::Match("$_", "\b[45]\d\d\b|Access is denied|0x\w+").Value)
+  }
+}
+Set-Item WSMan:\localhost\Client\AllowUnencrypted $client -Force
+Write-Mark "3-done" (@("L-$listening", "W-$((Get-Service WinRM).Status)", "N-$categories", "I-$addresses",
+    "B-$basic", "U-$unencrypted") + $logon)
 Stop-Transcript | Out-Null
