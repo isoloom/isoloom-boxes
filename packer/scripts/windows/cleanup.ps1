@@ -3,7 +3,7 @@
 $ErrorActionPreference = "Continue"
 
 # setup.ps1's progress markers.
-Get-ChildItem C:\Users\Public\Desktop\* -Include setup-*, L-*.txt, W-*.txt, N-*.txt, I-*.txt, B-*.txt, U-*.txt, T?-*.txt -Name -ErrorAction SilentlyContinue |
+Get-ChildItem C:\Users\Public\Desktop\* -Include setup-*, L-*.txt, W-*.txt, N-*.txt, I-*.txt, B-*.txt, U-*.txt, T?-*.txt, P-*.txt, A-*.txt, E??-*.txt -Name -ErrorAction SilentlyContinue |
   ForEach-Object { Remove-Item (Join-Path C:\Users\Public\Desktop $_) }
 
 Stop-Service wuauserv -Force -ErrorAction SilentlyContinue

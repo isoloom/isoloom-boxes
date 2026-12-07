@@ -15,7 +15,7 @@ powercfg /change monitor-timeout-ac 0
 Start-Transcript -Path C:\Windows\Temp\setup.log -Append | Out-Null
 $desktop = "C:\Users\Public\Desktop"
 function Clear-Mark {
-  Get-ChildItem "$desktop\*" -Include setup-*, L-*.txt, W-*.txt, N-*.txt, I-*.txt, B-*.txt, U-*.txt, T?-*.txt -Name -ErrorAction SilentlyContinue |
+  Get-ChildItem "$desktop\*" -Include setup-*, L-*.txt, W-*.txt, N-*.txt, I-*.txt, B-*.txt, U-*.txt, T?-*.txt, P-*.txt, A-*.txt, E??-*.txt -Name -ErrorAction SilentlyContinue |
     ForEach-Object { Remove-Item (Join-Path $desktop $_) }
 }
 function Write-Mark([string]$Name, [string[]]$Detail = @()) {
@@ -43,14 +43,24 @@ while (-not (Get-LocalUser -Name vagrant -ErrorAction SilentlyContinue) -and (Ge
   Start-Sleep -Seconds 10
 }
 
-# The vagrant password never expires; no complexity rule stops "vagrant" being set again.
-Set-LocalUser -Name vagrant -PasswordNeverExpires $true
+# No complexity rule stops "vagrant" being set (secedit's files are UTF-16). The account's password
+# set again and its administrator membership made sure of, whatever the answer file's pass left: WinRM
+# refused vagrant/vagrant ("Access is denied") while the autologon worked.
 secedit /export /cfg C:\Windows\Temp\sec.cfg | Out-Null
-(Get-Content C:\Windows\Temp\sec.cfg) -replace 'PasswordComplexity = 1', 'PasswordComplexity = 0' | Set-Content C:\Windows\Temp\sec.cfg
-secedit /configure /db C:\Windows\security\local.sdb /cfg C:\Windows\Temp\sec.cfg /areas SECURITYPOLICY | Out-Null
-Remove-Item C:\Windows\Temp\sec.cfg
+(Get-Content C:\Windows\Temp\sec.cfg) -replace 'PasswordComplexity = 1', 'PasswordComplexity = 0' |
+  Set-Content C:\Windows\Temp\sec.cfg -Encoding Unicode
+secedit /configure /db C:\Windows\Temp\sec.sdb /cfg C:\Windows\Temp\sec.cfg /areas SECURITYPOLICY | Out-Null
+Remove-Item C:\Windows\Temp\sec.cfg, C:\Windows\Temp\sec.sdb -ErrorAction SilentlyContinue
+$password = New-Object System.Security.SecureString
+"vagrant".ToCharArray() | ForEach-Object { $password.AppendChar($_) }
+Set-LocalUser -Name vagrant -Password $password -PasswordNeverExpires $true
+if (-not (Get-LocalGroupMember -SID S-1-5-32-544 | Where-Object Name -like "*\vagrant")) {
+  Add-LocalGroupMember -SID S-1-5-32-544 -Member vagrant
+}
 
-# Local administrators keep their full token over the network (WinRM as vagrant is elevated).
+# Local administrators keep their full token over the network (WinRM as vagrant is elevated), and
+# log on over it as themselves, not as Guest.
+Set-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Control\Lsa -Name ForceGuest -Value 0 -Type DWord
 New-ItemProperty -Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null
 
 # No hibernation file, no sleep, no screen lock.
@@ -89,28 +99,38 @@ Restart-Service WinRM
 
 # What Packer will find, for a build that can't connect: whether 5985 listens (L-), the WinRM
 # service (W-), the networks' categories (N-), the IPv4 addresses (I-), the service's Basic and
-# AllowUnencrypted settings read back (B-, U-), and whether vagrant/vagrant logs on to WinRM here
-# with Basic and with Negotiate (TB-, TN-: ok, or the HTTP status refusing it).
+# AllowUnencrypted settings read back (B-, U-), whether Windows takes vagrant/vagrant (P-) and
+# vagrant is an administrator (A-), and whether vagrant/vagrant logs on to WinRM here with Basic
+# and with Negotiate (TB-, TN-: ok, or the HTTP status refusing it). A refusal's whole message
+# follows, ten characters a file: E01-, E02-...
 $listening = [bool](Get-NetTCPConnection -LocalPort 5985 -State Listen -ErrorAction SilentlyContinue)
 $categories = (Get-NetConnectionProfile -ErrorAction SilentlyContinue).NetworkCategory -join ","
 $addresses = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object IPAddress -ne "127.0.0.1").IPAddress -join ","
 $basic = (Get-Item WSMan:\localhost\Service\Auth\Basic).Value
 $unencrypted = (Get-Item WSMan:\localhost\Service\AllowUnencrypted).Value
-$password = New-Object System.Security.SecureString
-"vagrant".ToCharArray() | ForEach-Object { $password.AppendChar($_) }
+Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+$machine = New-Object System.DirectoryServices.AccountManagement.PrincipalContext("Machine")
+$valid = $machine.ValidateCredentials("vagrant", "vagrant")
+$admin = [bool](Get-LocalGroupMember -SID S-1-5-32-544 | Where-Object Name -like "*\vagrant")
 $credential = New-Object System.Management.Automation.PSCredential("vagrant", $password)
 $client = (Get-Item WSMan:\localhost\Client\AllowUnencrypted).Value
 Set-Item WSMan:\localhost\Client\AllowUnencrypted $true -Force
+$refusal = ""
 $logon = foreach ($auth in "Basic", "Negotiate") {
   try {
     Test-WSMan -ComputerName localhost -Authentication $auth -Credential $credential -ErrorAction Stop | Out-Null
     "T$($auth[0])-ok"
   } catch {
+    Write-Warning "WinRM refused vagrant/vagrant with $($auth): $_"
+    if (-not $refusal) { $refusal = ("$_" -replace "\s+", " ").Trim() }
     "T$($auth[0])-" + ([regex]::Match("$_", "\b[45]\d\d\b|Access is denied|0x\w+").Value)
   }
 }
+$pieces = for ($i = 0; $i -lt [Math]::Min($refusal.Length, 200); $i += 10) {
+  "E{0:d2}-{1}" -f ([int]($i / 10) + 1), $refusal.Substring($i, [Math]::Min(10, $refusal.Length - $i))
+}
 Set-Item WSMan:\localhost\Client\AllowUnencrypted $client -Force
 Write-Mark "3-done" (@("L-$listening", "W-$((Get-Service WinRM).Status)", "N-$categories", "I-$addresses",
-    "B-$basic", "U-$unencrypted") + $logon)
+    "B-$basic", "U-$unencrypted", "P-$valid", "A-$admin") + $logon + $pieces)
 Stop-Transcript | Out-Null
