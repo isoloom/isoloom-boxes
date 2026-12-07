@@ -7,7 +7,8 @@
 # A build's screenshots show only the screen, so files on the Public Desktop say, by their names,
 # how far it got: setup-1-started.txt, setup-2-winrm.txt, then setup-3-done.txt with what Packer
 # will find beside it, short because a desktop icon's name is cut after about 12 characters:
-# L-, W-, N-, I-, B-, U-, TB-, TN- (at the end). setup-failed.log (this log) if it fails.
+# L-, W-, N-, I-, B-, U-, P-, A-, TB-, TN- (at the end). If it fails: setup-failed.txt, its error in
+# E01-, E02-... and setup-failed.log (this log).
 # cleanup.ps1 removes them all.
 $ErrorActionPreference = "Stop"
 # The screen stays on first, so the screenshots see the desktop.
@@ -26,12 +27,19 @@ function Write-Mark([string]$Name, [string[]]$Detail = @()) {
     Set-Content (Join-Path $desktop $file) ""
   }
 }
+# A message, ten characters a file: E01-, E02-... (the first 200).
+function Split-Message([string]$Text) {
+  $Text = ($Text -replace "\s+", " ").Trim()
+  for ($i = 0; $i -lt [Math]::Min($Text.Length, 200); $i += 10) {
+    "E{0:d2}-{1}" -f ([int]($i / 10) + 1), $Text.Substring($i, [Math]::Min(10, $Text.Length - $i))
+  }
+}
 Write-Mark "1-started"
 trap {
   Write-Warning "setup.ps1 failed: $_"
   Write-Warning $_.ScriptStackTrace
   Stop-Transcript | Out-Null
-  Clear-Mark
+  Write-Mark "failed" @(Split-Message "line $($_.InvocationInfo.ScriptLineNumber): $_")
   Copy-Item C:\Windows\Temp\setup.log (Join-Path $desktop setup-failed.log)
   exit 1
 }
@@ -53,7 +61,12 @@ secedit /configure /db C:\Windows\Temp\sec.sdb /cfg C:\Windows\Temp\sec.cfg /are
 Remove-Item C:\Windows\Temp\sec.cfg, C:\Windows\Temp\sec.sdb -ErrorAction SilentlyContinue
 $password = New-Object System.Security.SecureString
 "vagrant".ToCharArray() | ForEach-Object { $password.AppendChar($_) }
-Set-LocalUser -Name vagrant -Password $password -PasswordNeverExpires $true
+Set-LocalUser -Name vagrant -PasswordNeverExpires $true
+try {
+  Set-LocalUser -Name vagrant -Password $password
+} catch {
+  Write-Warning "vagrant's password stays as the answer file set it: $_"
+}
 if (-not (Get-LocalGroupMember -SID S-1-5-32-544 | Where-Object Name -like "*\vagrant")) {
   Add-LocalGroupMember -SID S-1-5-32-544 -Member vagrant
 }
@@ -123,13 +136,11 @@ $logon = foreach ($auth in "Basic", "Negotiate") {
     "T$($auth[0])-ok"
   } catch {
     Write-Warning "WinRM refused vagrant/vagrant with $($auth): $_"
-    if (-not $refusal) { $refusal = ("$_" -replace "\s+", " ").Trim() }
+    if (-not $refusal) { $refusal = "$_" }
     "T$($auth[0])-" + ([regex]::Match("$_", "\b[45]\d\d\b|Access is denied|0x\w+").Value)
   }
 }
-$pieces = for ($i = 0; $i -lt [Math]::Min($refusal.Length, 200); $i += 10) {
-  "E{0:d2}-{1}" -f ([int]($i / 10) + 1), $refusal.Substring($i, [Math]::Min(10, $refusal.Length - $i))
-}
+$pieces = if ($refusal) { @(Split-Message $refusal) } else { @() }
 Set-Item WSMan:\localhost\Client\AllowUnencrypted $client -Force
 Write-Mark "3-done" (@("L-$listening", "W-$((Get-Service WinRM).Status)", "N-$categories", "I-$addresses",
     "B-$basic", "U-$unencrypted", "P-$valid", "A-$admin") + $logon + $pieces)
