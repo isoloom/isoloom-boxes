@@ -1,6 +1,6 @@
-# Run once as SYSTEM by SetupComplete.cmd, when Windows setup is done and before the first logon
-# (autounattend.xml): the box's account settings and WinRM over HTTP with basic authentication, as
-# Vagrant's Windows boxes answer. WinRM opens last, so Packer connects only once the rest is done;
+# Run as SYSTEM by the isoloom-setup task SetupComplete.cmd starts when Windows setup is done (and
+# at startup until it succeeds or fails, when it deletes the task): the box's account settings and
+# WinRM over HTTP with basic authentication, as Vagrant's Windows boxes answer. WinRM opens last, so Packer connects only once the rest is done;
 # nothing before it may stop it from opening (a network still being identified, or none), since
 # Packer would then wait for hours. Its log is C:\Windows\Temp\setup.log.
 #
@@ -40,6 +40,7 @@ trap {
   Write-Warning $_.ScriptStackTrace
   Stop-Transcript | Out-Null
   Write-Mark "failed" @(Split-Message "line $($_.InvocationInfo.ScriptLineNumber): $_")
+  schtasks /delete /tn isoloom-setup /f | Out-Null
   Copy-Item C:\Windows\Temp\setup.log (Join-Path $desktop setup-failed.log)
   exit 1
 }
@@ -145,3 +146,4 @@ Set-Item WSMan:\localhost\Client\AllowUnencrypted $client -Force
 Write-Mark "3-done" (@("L-$listening", "W-$((Get-Service WinRM).Status)", "N-$categories", "I-$addresses",
     "B-$basic", "U-$unencrypted", "P-$valid", "A-$admin") + $logon + $pieces)
 Stop-Transcript | Out-Null
+schtasks /delete /tn isoloom-setup /f | Out-Null

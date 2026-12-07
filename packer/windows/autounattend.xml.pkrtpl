@@ -57,8 +57,8 @@
   <settings pass="specialize">
     <!--
       setup.ps1 and SetupComplete.cmd copied from the answers' CD to C:\Windows\Setup\Scripts, where
-      Windows runs SetupComplete.cmd as SYSTEM once setup is done, before the first logon. (Not
-      the first-logon commands: they never ran, on any hypervisor.)
+      Windows runs SetupComplete.cmd as SYSTEM once setup is done, before the first logon; it starts
+      setup.ps1 as a task. (Not the first-logon commands: they never ran, on any hypervisor.)
     -->
     <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <RunSynchronous>
