@@ -62,6 +62,11 @@ Vagrant.configure("2") do |config|
     qe.arch = "$([ "$arch" = arm64 ] && echo aarch64 || echo x86_64)"
     qe.memory = "2G"
     qe.ssh_port = "50033"
+    # The guest agent's channel, which vagrant-libvirt adds above and vagrant-qemu doesn't:
+    # without it qemu-guest-agent has no device to open and never starts.
+    qe.extra_qemu_args = %w(-device virtio-serial-pci,id=qgaser
+      -chardev socket,id=qga0,path=$dir/qga.sock,server=on,wait=off
+      -device virtserialport,bus=qgaser.0,chardev=qga0,name=org.qemu.guest_agent.0)
   end
   config.vm.provider "virtualbox" do |vb|
     vb.memory = 2048
