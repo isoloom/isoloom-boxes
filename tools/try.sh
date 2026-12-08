@@ -4,12 +4,14 @@
 # (under systemd) a machine ID of its own, the provider's guest tools, and a synced folder.
 # Then destroys it.
 #
-#   tools/try.sh BOX_URL PROVIDER [ARCH]
+#   tools/try.sh BOX_URL PROVIDER [ARCH [VERSION]]
 #   tools/try.sh https://boxes.isoloom.org/isoloom/debian-13/metadata.json virtualbox
 #
 # PROVIDER: libvirt (vagrant-libvirt), qemu (vagrant-qemu, for a libvirt box on a Mac),
 # virtualbox, vmware_desktop, hyperv (Hyper-V's Default Switch, or HYPERV_SWITCH), utm or
 # parallels. ARCH (default amd64) picks the build: a box isn't always built for the host's.
+# VERSION (default: the latest) pins the one tried, so a version Vagrant already has can't
+# stand in for it.
 # Needs Vagrant, the provider and its plugin (.github/scripts/vagrant-plugin.sh). The box is
 # added to Vagrant (vagrant box remove to drop it; in CI it is removed afterwards).
 set -euo pipefail
@@ -17,14 +19,16 @@ set -euo pipefail
 url=${1:?usage: try.sh BOX_URL PROVIDER [ARCH]}
 provider=${2:?usage: try.sh BOX_URL PROVIDER [ARCH]}
 arch=${3:-amd64}
+version=${4:-}
 name=$(sed -E 's|.*/([^/]+/[^/]+)/metadata\.json$|\1|' <<<"$url")
 
 dir=$(mktemp -d)
 cleanup() {
   (cd "$dir" && vagrant destroy -f >/dev/null 2>&1) || true
   rm -rf "$dir"
-  # A self-hosted runner would otherwise keep every box it tried.
-  [ -z "${CI:-}" ] || vagrant box remove --force --all --provider "$provider" "$name" >/dev/null 2>&1 || true
+  # A self-hosted runner would otherwise keep every box it tried. Every provider: a libvirt box
+  # tried with vagrant-qemu is stored as libvirt, which --provider qemu never matched.
+  [ -z "${CI:-}" ] || vagrant box remove --force --all --all-providers --all-architectures "$name" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 echo "synced from the host" >"$dir/marker"
@@ -52,6 +56,7 @@ Vagrant.configure("2") do |config|
   config.vm.box = "$name"
   config.vm.box_url = "$url"
   config.vm.box_architecture = "$arch"
+  $([ -z "$version" ] || echo "config.vm.box_version = \"$version\"")
   config.vm.boot_timeout = 900
   $synced
   config.vm.provider "libvirt" do |lv|

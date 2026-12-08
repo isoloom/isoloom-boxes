@@ -71,6 +71,7 @@ jobs:
       URL: ${{ matrix.url }}
       PROVIDER: ${{ matrix.try_provider }}
       ARCH: ${{ matrix.arch }}
+      VERSION: ${{ matrix.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,4 +83,4 @@ jobs:
         if: ${{ !matrix.hosted }}
         run: .github/scripts/vagrant-plugin.sh "$PROVIDER"
       - name: Boot and check
-        run: tools/try.sh "$URL" "$PROVIDER" "$ARCH"
+        run: tools/try.sh "$URL" "$PROVIDER" "$ARCH" "$VERSION"
