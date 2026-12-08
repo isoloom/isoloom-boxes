@@ -27,6 +27,12 @@ case "$FAMILY" in
   alpine)
     rm -rf /var/cache/apk/*
     rm -f /etc/ssh/ssh_host_*
+    # OpenRC's dependency tree, rebuilt with every service the build added. The one saved at
+    # the install's shutdown was dated ahead of the clock (the VM's clock read the host's
+    # local time as UTC), so every boot took it as current: open-vm-tools, added since, never
+    # started. The shutdown saves this one in its place.
+    rm -f /var/cache/rc/deptree /var/cache/rc/depconfig
+    rc-update -u
     ;;
 esac
 
