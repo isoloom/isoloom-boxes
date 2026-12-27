@@ -351,7 +351,9 @@ def _alpine(branch: str) -> tuple[str, dict]:
         y = fetch_text(f"{base}/latest-releases.yaml")
         block = y.split("flavor: alpine-virt", 1)[1]
         iso = re.search(r"\n\s+iso: (\S+)", block).group(1)
-        release = re.search(r"\n\s+version: (\S+)", block).group(1)
+        # Older branches' files (3.19's) carry no version: the ISO's name has it.
+        version = re.search(r"\n\s+version: (\S+)", block)
+        release = version.group(1) if version else re.search(r"-(\d+\.\d+\.\d+)-", iso).group(1)
         media[arch] = {
             "urls": [f"{base}/{iso}"],
             "verify": {
