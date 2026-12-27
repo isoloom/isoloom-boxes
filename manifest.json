@@ -96,6 +96,44 @@
     "parallels/arm64": "mac-arm64"
   },
   "boxes": {
+    "debian-11": {
+      "description": "Debian 11 (bullseye), a minimal install from the official netinst ISO, with the vagrant user and the provider's guest tools. Debian 11 is past its LTS: for labs built on it.",
+      "family": "debian",
+      "release": "11.11.0",
+      "upstream": {
+        "kind": "debian",
+        "major": "11"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://cdimage.debian.org/cdimage/archive/11.11.0/amd64/iso-cd/debian-11.11.0-amd64-netinst.iso"
+          ],
+          "checksum": "sha512:0d3441e9557b6fd7d0ccc3355db20ecb5b047346f7470d735849b5fadd86f87eefb7ea15f0f185945a5a3b79553d9afe8f25d7c27fef24856e2b377cd371032d",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.debian.org/cdimage/archive/11.11.0/amd64/iso-cd/SHA512SUMS",
+            "signature": "https://cdimage.debian.org/cdimage/archive/11.11.0/amd64/iso-cd/SHA512SUMS.sign",
+            "key": "debian-cd"
+          }
+        },
+        "arm64": {
+          "urls": [
+            "https://cdimage.debian.org/cdimage/archive/11.11.0/arm64/iso-cd/debian-11.11.0-arm64-netinst.iso"
+          ],
+          "checksum": "sha512:6cc61522b0537351619034aeaf0ae26f5ff51904d026f644be9590fa3736a500f89accee278ad0542f979b894472f72bd501be6d1542228ff552b56f971098c0",
+          "verify": {
+            "method": "signed-sums",
+            "sums": "https://cdimage.debian.org/cdimage/archive/11.11.0/arm64/iso-cd/SHA512SUMS",
+            "signature": "https://cdimage.debian.org/cdimage/archive/11.11.0/arm64/iso-cd/SHA512SUMS.sign",
+            "key": "debian-cd"
+          }
+        }
+      },
+      "isoloom_os": "debian@11",
+      "public": true,
+      "licensing": "Debian is free software (DFSG); the box holds only packages from Debian's main and contrib archives, redistributable under their own licences. Debian's trademark policy allows naming it."
+    },
     "debian-12": {
       "description": "Debian 12 (bookworm), a minimal install from the official netinst ISO, with the vagrant user and the provider's guest tools.",
       "family": "debian",
@@ -212,6 +250,42 @@
       "isoloom_os": "ubuntu@24.04",
       "public": false,
       "licensing": "Canonical's IP rights policy: a modified Ubuntu (this box adds the vagrant user and guest tools) may be redistributed, virtual machine images included, under the Ubuntu name only with Canonical's approval. Kept out of the public registry until Canonical approves or the box is renamed and rebranded."
+    },
+    "alpine-3.19": {
+      "description": "Alpine Linux 3.19, a sys-mode install from the official virt ISO, with the vagrant user (sudo and doas) and the provider's guest tools where Alpine packages them. Alpine 3.19 is past its end of support: for labs built on it.",
+      "family": "alpine",
+      "release": "3.19.9",
+      "upstream": {
+        "kind": "alpine",
+        "branch": "v3.19"
+      },
+      "media": {
+        "amd64": {
+          "urls": [
+            "https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/x86_64/alpine-virt-3.19.9-x86_64.iso"
+          ],
+          "checksum": "sha256:5389ca9c2ed206d9c1f7a92d213668de9c1c76493faf8cb1d7680a03cf9a0513",
+          "verify": {
+            "method": "signed-iso",
+            "signature": "https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/x86_64/alpine-virt-3.19.9-x86_64.iso.asc",
+            "key": "alpine-ncopa"
+          }
+        },
+        "arm64": {
+          "urls": [
+            "https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/aarch64/alpine-virt-3.19.9-aarch64.iso"
+          ],
+          "checksum": "sha256:4a342ea200358f20352a6b63a27d943a4e2eca370707718b2002b1602088eec5",
+          "verify": {
+            "method": "signed-iso",
+            "signature": "https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/aarch64/alpine-virt-3.19.9-aarch64.iso.asc",
+            "key": "alpine-ncopa"
+          }
+        }
+      },
+      "isoloom_os": "alpine@3.19",
+      "public": true,
+      "licensing": "Alpine Linux is free software; the box holds only packages from Alpine's main and community repositories."
     },
     "alpine-3.24": {
       "description": "Alpine Linux 3.24, a sys-mode install from the official virt ISO, with the vagrant user (sudo and doas) and the provider's guest tools where Alpine packages them.",
