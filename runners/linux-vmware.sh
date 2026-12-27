@@ -6,8 +6,10 @@
 #   sudo runners/linux-vmware.sh --uninstall
 #
 # VMware Workstation (free for every use since 17.6) is yours to install first: Broadcom's
-# download needs a login (docs/runners.md). This script installs the rest: Python 3 and
-# xorriso from the distribution, Vagrant and its VMware Utility from HashiCorp's repository.
+# download needs a login (docs/runners.md). This script installs the rest: Python 3, xorriso and
+# the aws CLI (the upload to the registry's bucket) from the distribution, Vagrant and its VMware
+# Utility from HashiCorp's repository. Ubuntu 24.04 and later package no aws CLI (only a snap):
+# there, install it yourself first.
 #
 # Isolation:
 #   - the runner runs as its own system account, isoloom-runner: no sudo, no login shell, its
@@ -74,8 +76,14 @@ gpg --batch --yes --dearmor -o /usr/share/keyrings/hashicorp.gpg "$key"
 echo "deb [arch=amd64 signed-by=/usr/share/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" \
   >/etc/apt/sources.list.d/hashicorp.list
 apt-get update -qq
+aws=()
+command -v aws >/dev/null || aws=(awscli)
+if [ ${#aws[@]} -gt 0 ] && ! apt-cache show awscli >/dev/null 2>&1; then
+  echo "this distribution packages no aws CLI: install it first (sudo snap install aws-cli --classic)" >&2
+  exit 1
+fi
 apt-get install -y -qq --no-install-recommends python3 xorriso curl ca-certificates git rsync \
-  vagrant vagrant-vmware-utility
+  "${aws[@]}" vagrant vagrant-vmware-utility
 
 # 3. The gate, owned by root.
 install -D -o root -g root -m 755 "$HERE/gate.sh" "$GATE"
