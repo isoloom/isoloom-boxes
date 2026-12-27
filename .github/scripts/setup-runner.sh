@@ -32,7 +32,11 @@ if [ "$provider" = hyperv ]; then
     cp "$python" "$(dirname "$python")/python3.exe"
   fi
   if [ "$vagrant" = --vagrant ]; then
-    choco install --no-progress -y vagrant --version "${VAGRANT%-*}"
+    # Vagrant's installer asks for a restart (3010, which Chocolatey reports as 194); Vagrant
+    # runs without one, and the runner is gone after the job.
+    rc=0
+    choco install --no-progress -y vagrant --version "${VAGRANT%-*}" || rc=$?
+    case $rc in 0 | 194 | 3010) ;; *) exit "$rc" ;; esac
     printf '%s\n' 'C:\HashiCorp\Vagrant\bin' >>"$GITHUB_PATH"
   fi
   exit 0
