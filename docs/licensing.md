@@ -30,8 +30,8 @@ Every box in [manifest.json](../manifest.json) says `public: true` or `public: f
 
 | Box | Public | Why |
 | --- | --- | --- |
-| `debian-12`, `debian-13` | yes | Debian is free software; the box holds only packages from Debian's `main`, `contrib` and `non-free-firmware` archives, each redistributable under its licence. Debian's trademark policy allows naming a box after it. |
-| `alpine-3.24`, `alpine-3.25` | yes | Free software, packages from Alpine's `main` and `community` repositories only. |
+| `debian-11`, `debian-12`, `debian-13` | yes | Debian is free software; the box holds only packages from Debian's `main`, `contrib` and `non-free-firmware` archives, each redistributable under its licence. Debian's trademark policy allows naming a box after it. |
+| `alpine-3.19`, `alpine-3.24`, `alpine-3.25` | yes | Free software, packages from Alpine's `main` and `community` repositories only. |
 | `kali` | yes | Free software built on Debian; Kali publishes its own Vagrant box. Ours is unofficial and the description says what it is. OffSec's trademark guidelines ask that the name be used as written ("Kali Linux"), not modified. |
 | `fedora-45` | yes | Free software. Fedora's trademark guidelines allow virtual images of unmodified Fedora under its name, with only the minor changes needed to run on the hypervisor, and nothing from outside Fedora pre-installed: the box holds only packages from Fedora's repositories (its VirtualBox guest tools are Fedora's `virtualbox-guest-additions`, not Oracle's installer). Its description says the Fedora Project doesn't provide or endorse it, and carries the attribution "Fedora is a trademark of Red Hat, Inc.". |
 | `rocky-9`, `rocky-10` | **no** | Free software, but the RESF's trademark guidelines need its written permission before the Rocky Linux name is used in a product's name, and the VirtualBox build carries Oracle's Guest Additions, which aren't a Rocky package. Ways to make it public: ask the RESF, or name the box without the mark. |

@@ -7,9 +7,10 @@ signed checksums, by the Packer templates in this repository.
 
 | Box | Built from | Architectures | Public |
 | --- | --- | --- | --- |
+| `isoloom/debian-11` | Debian 11 netinst ISO (past its LTS, for labs built on it) | amd64, arm64 | yes |
 | `isoloom/debian-12` | Debian 12 netinst ISO | amd64, arm64 | yes |
 | `isoloom/debian-13` | Debian 13 netinst ISO | amd64, arm64 | yes |
-| `isoloom/alpine-3.24`, `isoloom/alpine-3.25` | Alpine virt ISO | amd64, arm64 | yes |
+| `isoloom/alpine-3.19`, `isoloom/alpine-3.24`, `isoloom/alpine-3.25` | Alpine virt ISO | amd64, arm64 | yes |
 | `isoloom/kali` | Kali netinst ISO, `kali-linux-headless` | amd64, arm64 | yes |
 | `isoloom/fedora-45` | Fedora Server netinst ISO, kickstart | amd64, arm64 | yes |
 | `isoloom/rocky-9`, `isoloom/rocky-10` | Rocky Linux boot ISO, kickstart | amd64, arm64 | no: the RESF's trademark terms |
