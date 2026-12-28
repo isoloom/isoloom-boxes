@@ -78,6 +78,9 @@ Vagrant.configure("2") do |config|
   end
   config.vm.provider "vmware_desktop" do |vm|
     vm.vmx["memsize"] = "2048"
+    # A full clone: a linked one takes a snapshot of the box, which vmrun refuses when the
+    # VMware Utility drives Workstation as Player ("The operation is not supported").
+    vm.linked_clone = false
   end
   config.vm.provider "hyperv" do |hv, override|
     hv.memory = 2048
