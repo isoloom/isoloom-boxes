@@ -37,7 +37,8 @@ if [ "$provider" = hyperv ]; then
     rc=0
     choco install --no-progress -y vagrant --version "${VAGRANT%-*}" || rc=$?
     case $rc in 0 | 194 | 3010) ;; *) exit "$rc" ;; esac
-    printf '%s\n' 'C:\HashiCorp\Vagrant\bin' >>"$GITHUB_PATH"
+    # Vagrant 2.4's installer puts it under Program Files; earlier ones under C:\HashiCorp.
+    printf '%s\n' 'C:\Program Files\Vagrant\bin' 'C:\HashiCorp\Vagrant\bin' >>"$GITHUB_PATH"
   fi
   exit 0
 fi
