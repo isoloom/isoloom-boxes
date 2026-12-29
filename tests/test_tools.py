@@ -139,6 +139,20 @@ class Trials(unittest.TestCase):
             x["include"][0]["url"], "https://boxes.example/isoloom/debian-13/metadata.json"
         )
 
+    def test_a_provider_a_later_release_skipped_boots_its_own_newest_build(self):
+        old = publish.merge(
+            None,
+            BOX,
+            "D",
+            [fragment(version="202611.1.0"), fragment(provider="virtualbox", version="202611.1.0")],
+        )
+        meta = publish.merge(old, BOX, "D", [fragment()])
+        x = plan.trials({BOX: meta}, "https://boxes.example")
+        self.assertEqual(
+            [(i["version"], i["provider"]) for i in x["include"]],
+            [("202612.4.0", "libvirt"), ("202611.1.0", "virtualbox")],
+        )
+
     def test_a_mac_runner_boots_the_arm64_builds_libvirt_under_vagrant_qemu(self):
         meta = publish.merge(
             None,

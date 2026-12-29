@@ -82,6 +82,11 @@ Vagrant.configure("2") do |config|
     # VMware Utility drives Workstation as Player ("The operation is not supported").
     vm.linked_clone = false
   end
+  config.vm.provider "vmware_desktop" do |_, override|
+    # Vagrant reaches a VMware guest at its own address, so the default SSH port forward isn't
+    # needed, and the VMware Utility fails it on this runner ("Failed to detect VMX path").
+    override.vm.network "forwarded_port", id: "ssh", guest: 22, host: 2222, disabled: true
+  end
   config.vm.provider "hyperv" do |hv, override|
     hv.memory = 2048
     # Vagrant asks which switch when there are several: the one the builds use.
