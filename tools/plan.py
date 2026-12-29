@@ -66,18 +66,23 @@ def trials(
     m: dict | None = None,
     runners: list[str] | None = None,
 ) -> dict:
-    """The newest version's builds of each published box (name to its metadata.json) that the
-    given runners boot (default: the GitHub-hosted linux-kvm), each on the runner that builds
-    its provider and architecture, as a matrix for tools/try.sh."""
+    """Each published box's (name to its metadata.json) newest build of every provider and
+    architecture that the given runners boot (default: the GitHub-hosted linux-kvm), each on the
+    runner that builds it, as a matrix for tools/try.sh. Newest per provider, not the newest
+    version's builds, since that is what Vagrant picks: a release that built only some providers
+    leaves the others on an earlier version."""
     m = m or mf.load()
     runners = runners or ["linux-kvm"]
     include = []
     for name, meta in sorted(published.items()):
         if not meta or not meta.get("versions"):
             continue
-        newest = max(meta["versions"], key=lambda v: publish.version_key(v["version"]))
-        for p in newest["providers"]:
-            runner = m["builds"].get(f"{p['name']}/{p['architecture']}")
+        newest: dict[tuple[str, str], str] = {}
+        for v in sorted(meta["versions"], key=lambda v: publish.version_key(v["version"])):
+            for p in v["providers"]:
+                newest[(p["name"], p["architecture"])] = v["version"]
+        for (provider, arch), version in sorted(newest.items()):
+            runner = m["builds"].get(f"{provider}/{arch}")
             if runner not in runners:
                 continue
             runs_on = m["runners"][runner]["runs_on"]
@@ -86,14 +91,14 @@ def trials(
             include.append(
                 {
                     "box": name,
-                    "version": newest["version"],
-                    "provider": p["name"],
-                    "arch": p["architecture"],
+                    "version": version,
+                    "provider": provider,
+                    "arch": arch,
                     "url": publish.public_url(base_url, f"{name}/metadata.json"),
                     "runner": runner,
                     "runs_on": runs_on,
                     "hosted": m["runners"][runner].get("hosted", False),
-                    "try_provider": "qemu" if p["name"] == "libvirt" and on_mac else p["name"],
+                    "try_provider": "qemu" if provider == "libvirt" and on_mac else provider,
                 }
             )
     return {"include": include}
